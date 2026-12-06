@@ -195,8 +195,7 @@ set_lastlog_level(char *str)
 }
 
 static	void
-remove_from_lastlog(window)
-	Window	*window;
+remove_from_lastlog(Window *window)
 {
 	Lastlog *tmp;
 
@@ -623,9 +622,7 @@ set_lastlog_msg_level(int level)
  * recorded, otherwise, everything is recorded 
  */
 void
-add_to_lastlog(window, line)
-	Window	*window;
-	char	*line;
+add_to_lastlog(Window *window, char *line)
 {
 	Lastlog *new;
 
@@ -662,8 +659,7 @@ add_to_lastlog(window, line)
 }
 
 int
-islogged(window)
-	Window	*window;
+islogged(Window *window)
 {
 	return (window->lastlog_level & msg_level) ? 1 : 0;
 }

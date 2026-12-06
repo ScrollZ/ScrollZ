@@ -230,9 +230,7 @@ int	in_ctcp_flag = 0;
  * terminated string.
  */
 char	*
-ctcp_quote_it(str, len)
-	char	*str;
- 	size_t	len;
+ctcp_quote_it(char *str, size_t len)
 {
  	char	lbuf[BIG_BUFFER_SIZE + 1];
 	char	*ptr;
@@ -283,9 +281,7 @@ ctcp_quote_it(str, len)
  * the size of the data returned.
  */
 char	*
-ctcp_unquote_it(str, len)
-	char	*str;
- 	size_t	*len;
+ctcp_unquote_it(char *str, size_t *len)
 {
  	char	*lbuf;
 	char	*ptr;
@@ -360,25 +356,25 @@ static int request(char *ctcp, char *mynick, char *nick, char *userhost, char *c
     if (channel && *channel) {
         snprintf(tmpbuf1,sizeof(tmpaway)," to %s%s%s",
                 CmdsColors[COLCTCP].color3,colorize_channel(channel, ccbuf, sizeof(ccbuf)),Colors[COLOFF]);
-        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway));
+        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway) - 1);
     }
 #else
     snprintf(tmpaway,sizeof(tmpaway),"%s request received from %s (%s)",ctcp,nick,userhost);
     if (channel && *channel) {
-        strmcat(tmpaway," to ",sizeof(tmpaway));
-        strmcat(tmpaway,channel,sizeof(tmpaway));
+        strmcat(tmpaway," to ",sizeof(tmpaway) - 1);
+        strmcat(tmpaway,channel,sizeof(tmpaway) - 1);
     }
 #endif
     if (!(channel && *channel) && access && required && required!=FLALL) {
         if (!CTCPCloaking)
             send_to_server("NOTICE %s :Usage  /CTCP %s %s [#]channel [password]",
                            nick,mynick,ctcp);
-        strmcat(tmpaway,", wrong usage",sizeof(tmpaway));
+        strmcat(tmpaway,", wrong usage",sizeof(tmpaway) - 1);
         return(-1);
     }
     else if (required && ((required!=FLALL && access!=required) ||
                           (required==FLALL && !access))) {
-        strmcat(tmpaway,", no access",sizeof(tmpaway));
+        strmcat(tmpaway,", no access",sizeof(tmpaway) - 1);
         if (!CTCPCloaking) send_to_server("NOTICE %s :You do not have access... -ScrollZ-",nick);
         return(0);
     }
@@ -387,7 +383,7 @@ static int request(char *ctcp, char *mynick, char *nick, char *userhost, char *c
 
 static void wrongpassword(char *nick)
 {
-    strmcat(tmpaway,", wrong password",sizeof(tmpaway));
+    strmcat(tmpaway,", wrong password",sizeof(tmpaway) - 1);
     send_to_server("NOTICE %s :Invalid password!  -ScrollZ-",nick);
     if (away_set || LogOn) AwaySave(tmpaway,SAVECTCP);
 }
@@ -417,11 +413,7 @@ static int checkpassword(struct friends *tmpfriend, char *passwd)
 }
 
 /* Invites registered user under CTCP request to specified channel */
-static char *do_invite(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_invite(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -486,11 +478,7 @@ char *args;
 }
 
 /* Ops registered user under CTCP request on specified channel */
-static char *do_op(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_op(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -548,11 +536,7 @@ char *args;
 }
 
 /* Halfops registered user under CTCP request on specified channel */
-static char *do_hop(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_hop(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -610,11 +594,7 @@ char *args;
 }
 
 /* Unbans registered user under CTCP request on specified channel */
-static char *do_unban(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_unban(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -672,11 +652,7 @@ char *args;
 }
 
 /* Tells registered user who are the ops of specified channel */
-static char *do_chops(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_chops(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -744,11 +720,7 @@ char *args;
 }
 
 /* Voices registered user under CTCP request to specified channel */
-static char *do_voice(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_voice(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -808,11 +780,7 @@ char *args;
 }
 
 /* Tells registered users what privileges does he/she have */
-static char *do_whoami(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_whoami(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     int  found=0;
@@ -852,15 +820,15 @@ char *args;
                            tmpfriend->userhost,tmpfriend->channels);
             i=tmpfriend->privs;
             strmcpy(tmpbuf1,"CTCP access: ",sizeof(tmpbuf1));
-            if (i&FLINVITE) strmcat(tmpbuf1,"INVITE ",sizeof(tmpbuf1));
-            if (i&FLCHOPS) strmcat(tmpbuf1,"CHOPS ",sizeof(tmpbuf1));
-            if (i&FLOP) strmcat(tmpbuf1,"OP ",sizeof(tmpbuf1));
-            if (i&FLHOP) strmcat(tmpbuf1,"HOP ",sizeof(tmpbuf1));
-            if (i&FLUNBAN) strmcat(tmpbuf1,"UNBAN ",sizeof(tmpbuf1));
-            if (i&FLCDCC) strmcat(tmpbuf1,"CDCC ",sizeof(tmpbuf1));
-            if (i&FLVOICE) strmcat(tmpbuf1,"VOICE ",sizeof(tmpbuf1));
+            if (i&FLINVITE) strmcat(tmpbuf1,"INVITE ",sizeof(tmpbuf1) - 1);
+            if (i&FLCHOPS) strmcat(tmpbuf1,"CHOPS ",sizeof(tmpbuf1) - 1);
+            if (i&FLOP) strmcat(tmpbuf1,"OP ",sizeof(tmpbuf1) - 1);
+            if (i&FLHOP) strmcat(tmpbuf1,"HOP ",sizeof(tmpbuf1) - 1);
+            if (i&FLUNBAN) strmcat(tmpbuf1,"UNBAN ",sizeof(tmpbuf1) - 1);
+            if (i&FLCDCC) strmcat(tmpbuf1,"CDCC ",sizeof(tmpbuf1) - 1);
+            if (i&FLVOICE) strmcat(tmpbuf1,"VOICE ",sizeof(tmpbuf1) - 1);
             if ((i&(FLOP|FLINVITE|FLUNBAN))==(FLOP|FLINVITE|FLUNBAN))
-                strmcat(tmpbuf1,"OPEN",sizeof(tmpbuf1));
+                strmcat(tmpbuf1,"OPEN",sizeof(tmpbuf1) - 1);
             snprintf(tmpaway,sizeof(tmpaway),"Auto:%s  Prot:%s  No flood:%s  God:%s",
                     YNreply((i&FLAUTOOP)|(i&FLINSTANT)),YNreply(i&FLPROT),
                     YNreply(i&FLNOFLOOD),YNreply(i&FLGOD));
@@ -873,11 +841,7 @@ char *args;
 }
 
 /* Tells registered user usage of the CTCPs */
-static char *do_help(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_help(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -906,15 +870,15 @@ char *args;
     }
     send_to_server("NOTICE %s :Usage  /CTCP %s <command> [channel] [password] where command is :",from,mynick);
     *tmpbuf1='\0';
-    if (i&FLINVITE) strmcat(tmpbuf1,"INVITE ",sizeof(tmpbuf1));
-    if (i&FLCHOPS) strmcat(tmpbuf1,"CHOPS ",sizeof(tmpbuf1));
-    if (i&FLOP) strmcat(tmpbuf1,"OP ",sizeof(tmpbuf1));
-    if (i&FLHOP) strmcat(tmpbuf1,"HOP ",sizeof(tmpbuf1));
-    if (i&FLUNBAN) strmcat(tmpbuf1,"UNBAN ",sizeof(tmpbuf1));
-    if ((i&FLOP) && (i&FLINVITE) && (i&FLUNBAN)) strmcat(tmpbuf1,"OPEN ",sizeof(tmpbuf1));
-    if (i&FLCDCC) strmcat(tmpbuf1,"CDCC ",sizeof(tmpbuf1));
-    if (i&FLVOICE) strmcat(tmpbuf1,"VOICE ",sizeof(tmpbuf1));
-    strmcat(tmpbuf1,"WHOAMI HELP",sizeof(tmpbuf1));
+    if (i&FLINVITE) strmcat(tmpbuf1,"INVITE ",sizeof(tmpbuf1) - 1);
+    if (i&FLCHOPS) strmcat(tmpbuf1,"CHOPS ",sizeof(tmpbuf1) - 1);
+    if (i&FLOP) strmcat(tmpbuf1,"OP ",sizeof(tmpbuf1) - 1);
+    if (i&FLHOP) strmcat(tmpbuf1,"HOP ",sizeof(tmpbuf1) - 1);
+    if (i&FLUNBAN) strmcat(tmpbuf1,"UNBAN ",sizeof(tmpbuf1) - 1);
+    if ((i&FLOP) && (i&FLINVITE) && (i&FLUNBAN)) strmcat(tmpbuf1,"OPEN ",sizeof(tmpbuf1) - 1);
+    if (i&FLCDCC) strmcat(tmpbuf1,"CDCC ",sizeof(tmpbuf1) - 1);
+    if (i&FLVOICE) strmcat(tmpbuf1,"VOICE ",sizeof(tmpbuf1) - 1);
+    strmcat(tmpbuf1,"WHOAMI HELP",sizeof(tmpbuf1) - 1);
     send_to_server("NOTICE %s :       %s",from,tmpbuf1);
     return(NULL);
 }
@@ -922,11 +886,7 @@ char *args;
 #ifndef CELE
 /* Patched by BiGhEaD */
 /* Open channel (-lk) under CTCP request on specified channel (for OP users) */
-static char *do_open(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_open(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -974,10 +934,10 @@ char *args;
             return(NULL);
         }
         *tmpbuf1='\0';
-        if ((chan->mode)&MODE_LIMIT) strmcat(tmpbuf1,"l",sizeof(tmpbuf1));
+        if ((chan->mode)&MODE_LIMIT) strmcat(tmpbuf1,"l",sizeof(tmpbuf1) - 1);
         if ((chan->mode)&MODE_KEY && chan->key) {
-            strmcat(tmpbuf1,"k ",sizeof(tmpbuf1));
-            strmcat(tmpbuf1,chan->key,sizeof(tmpbuf1));
+            strmcat(tmpbuf1,"k ",sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1,chan->key,sizeof(tmpbuf1) - 1);
         }
         if (*tmpbuf1) {
             send_to_server("MODE %s -%s",channel,tmpbuf1);
@@ -996,11 +956,7 @@ char *args;
 
 #ifdef CTCPPAGE
 /* PAGE (BEEP) user from a friend */
-static char *do_page(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+static char *do_page(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     char *mynick;
@@ -1035,11 +991,7 @@ char *args;
 /*******************************************/
 
 /* Handles Cdcc requests */
-char *do_cdcc(ctcp,from,to,args)
-CtcpEntry *ctcp;
-char *from;
-char *to;
-char *args;
+char *do_cdcc(CtcpEntry *ctcp, char *from, char *to, char *args)
 {
     int  i;
     int  flag;
@@ -1062,7 +1014,7 @@ char *args;
             CmdsColors[COLCDCC].color1,from,Colors[COLOFF],tmpbuf2);
     if (to && is_channel(to)) {
         snprintf(tmpbuf1,sizeof(tmpbuf1)," to %s%s%s",CmdsColors[COLCDCC].color6,to,Colors[COLOFF]);
-        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway));
+        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway) - 1);
     }
 #else
     if (args && *args) snprintf(tmpbuf1,sizeof(tmpbuf1)," %s",args);
@@ -1070,7 +1022,7 @@ char *args;
     snprintf(tmpaway,sizeof(tmpaway),"Cdcc%s request received from %s (%s)",tmpbuf1,from,userhost);
     if (to && is_channel(to)) {
         snprintf(tmpbuf1,sizeof(tmpbuf1)," to %s",to);
-        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway));
+        strmcat(tmpaway,tmpbuf1,sizeof(tmpaway) - 1);
     }
 #endif
     snprintf(tmpbuf2,sizeof(tmpbuf2),"%s!%s",from,userhost);
@@ -1078,7 +1030,7 @@ char *args;
     else i=0;
     if (Security)
         if (!i || !(i&FLCDCC)) {
-            strmcat(tmpaway,", no access",sizeof(tmpaway));
+            strmcat(tmpaway,", no access",sizeof(tmpaway) - 1);
             if (get_int_var(VERBOSE_CTCP_VAR)) say("%s",tmpaway);
             if (!i && !CTCPCloaking)
                 send_to_server("NOTICE %s :You do not have access...  -ScrollZ-",from);
@@ -1086,7 +1038,7 @@ char *args;
             return(NULL);
         }
     if (!(*args)) {
-        strmcat(tmpaway,", wrong usage",sizeof(tmpaway));
+        strmcat(tmpaway,", wrong usage",sizeof(tmpaway) - 1);
         if (get_int_var(VERBOSE_CTCP_VAR)) say("%s",tmpaway);
         if (!CTCPCloaking) send_to_server("NOTICE %s :Try  /CTCP %s CDCC HELP",from,mynick);
         if (away_set || LogOn) AwaySave(tmpaway,SAVECTCP);
@@ -1108,11 +1060,7 @@ char *args;
  */
 #ifndef LITE
 static	char	*
-do_crypto(ctcp, from, to, args)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*args;
+do_crypto(CtcpEntry *ctcp,  char *from,  char *to,  char *args)
 {
 	crypt_key *key;
  	char	*crypt_who,
@@ -1153,11 +1101,7 @@ do_crypto(ctcp, from, to, args)
  * found, an ERRMSG ctcp is returned
  */
 static	char	*
-do_clientinfo(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_clientinfo(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 	int	i;
 	char	*ucmd = (char *) 0;
@@ -1212,11 +1156,7 @@ do_clientinfo(ctcp, from, to, cmd)
 
 /* do_version: does the CTCP VERSION command */
 static	char	*
-do_version(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_version(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 /**************************** PATCHED by Flier ******************************/
         char    tmpbuf1[mybufsize/4];
@@ -1278,11 +1218,7 @@ do_version(ctcp, from, to, cmd)
 
 /* do_time: does the CTCP TIME command --- done by Veggen */
 static	char	*
-do_time(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_time(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 	time_t	tm = time((time_t *) 0);
 	char	*s, *t = ctime(&tm);
@@ -1298,11 +1234,7 @@ do_time(ctcp, from, to, cmd)
 
 /* do_userinfo: does the CTCP USERINFO command */
 static	char	*
-do_userinfo(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_userinfo(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*send_ctcp_reply(from, ctcp->name, "%s", get_string_var(USER_INFO_VAR));*/
@@ -1318,11 +1250,7 @@ do_userinfo(ctcp, from, to, cmd)
  * not send an error for ERRMSG and if the CTCP was sent to a channel.
  */
 static	char	*
-do_echo(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_echo(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 /**************************** PATCHED by Flier ******************************/
     if (CTCPCloaking!=2)
@@ -1333,11 +1261,7 @@ do_echo(ctcp, from, to, cmd)
 }
 
 static	char	*
-do_finger(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_finger(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 /**************************** PATCHED by Flier ******************************/
         if (CTCPCloaking==1) {
@@ -1401,11 +1325,7 @@ do_finger(ctcp, from, to, cmd)
  * with the design philosophy behind IRCII
  */
 static	char	*
-do_atmosphere(ctcp, from, to, cmd)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*cmd;
+do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 {
 /**************************** PATCHED by Flier ******************************/
         int     foundar = 0;
@@ -1579,11 +1499,7 @@ do_atmosphere(ctcp, from, to, cmd)
  *	user->user CTCP, as channel DCCs don't make any sense whatsoever
  */
 static	char	*
-do_dcc(ctcp, from, to, args)
-	CtcpEntry	*ctcp;
-	char	*from,
-		*to,
-		*args;
+do_dcc(CtcpEntry *ctcp,  char *from,  char *to,  char *args)
 {
 	char	*type;
 	char	*description;
@@ -1689,7 +1605,7 @@ do_ctcp(char *from, char *to, char *str)
 		*(cmd++) = '\0';
 /**************************** Patched by Flier ******************************/
 		/*strcat(ctcp_buffer, str);*/
-		strmcat(ctcp_buffer, str, sizeof(ctcp_buffer));
+		strmcat(ctcp_buffer, str, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 		if ((end = index(cmd, CTCP_DELIM_CHAR)) != NULL)
 		{
@@ -1721,7 +1637,7 @@ do_ctcp(char *from, char *to, char *str)
 						{
 /**************************** Patched by Flier ******************************/
 							/*strcat(ctcp_buffer, ptr);*/
-							strmcat(ctcp_buffer, ptr, sizeof(ctcp_buffer));
+							strmcat(ctcp_buffer, ptr, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 							new_free(&ptr);
 						}
@@ -1818,7 +1734,7 @@ do_ctcp(char *from, char *to, char *str)
 		{
 /**************************** Patched by Flier ******************************/
 			/*strcat(ctcp_buffer, CTCP_DELIM_STR);*/
-			strmcat(ctcp_buffer, CTCP_DELIM_STR, sizeof(ctcp_buffer));
+			strmcat(ctcp_buffer, CTCP_DELIM_STR, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 			str = cmd;
 		}
@@ -1902,7 +1818,7 @@ clear_ctcp_reply_buffer:
 	if (*str)
 /**************************** Patched by Flier ******************************/
 		/*strcat(ctcp_buffer, str);*/
-		strmcat(ctcp_buffer, str, sizeof(ctcp_buffer));
+		strmcat(ctcp_buffer, str, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 	return (ctcp_buffer);
 }
@@ -1934,7 +1850,7 @@ do_notice_ctcp(char *from, char *to, char *str)
 	in_ctcp_flag = 0;
 /**************************** Patched by Flier ******************************/
 	/*strcat(ctcp_buffer, str);*/
-	strmcat(ctcp_buffer, str, sizeof(ctcp_buffer));
+	strmcat(ctcp_buffer, str, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 	return (ctcp_buffer);
 }
@@ -1964,7 +1880,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 	*(cmd++) = '\0';
 /**************************** Patched by Flier ******************************/
 	/*strcat(ctcp_buffer, *str);*/
-	strmcat(ctcp_buffer, *str, sizeof(ctcp_buffer));
+	strmcat(ctcp_buffer, *str, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 	if ((end = index(cmd, CTCP_DELIM_CHAR)) != NULL)
 	{
@@ -1980,7 +1896,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 				{
 /**************************** Patched by Flier ******************************/
 					/*strcat(ctcp_buffer, ptr);*/
-					strmcat(ctcp_buffer, ptr, sizeof(ctcp_buffer));
+					strmcat(ctcp_buffer, ptr, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 					new_free(&ptr);
 					flags = ctcp_cmd[i].flag;
@@ -2028,7 +1944,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
                                         snprintf(tmpbuf1,sizeof(tmpbuf1),"%06ld",timeofday.tv_usec);
                                         tmpbuf1[3]='\0';
                                         snprintf(buf,sizeof(buf),"%ld.%s",timeofday.tv_sec,tmpbuf1);
-                                        strmcat(buf," seconds",sizeof(buf));
+                                        strmcat(buf," seconds",sizeof(buf) - 1);
 #ifdef CELE
                                         timenow=timeofday;
 #endif
@@ -2101,7 +2017,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 	{
 /**************************** Patched by Flier ******************************/
 		/*strcat(ctcp_buffer, CTCP_DELIM_STR);*/
-		strmcat(ctcp_buffer, CTCP_DELIM_STR, sizeof(ctcp_buffer));
+		strmcat(ctcp_buffer, CTCP_DELIM_STR, sizeof(ctcp_buffer) - 1);
 /****************************************************************************/
 		*str = cmd;
 	}

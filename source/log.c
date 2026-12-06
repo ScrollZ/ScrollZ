@@ -64,10 +64,7 @@ do_log(flag, logfile, fp)
 	char	*logfile;
 	FILE	*fp;*/
 void
-do_log(flag, logfile, fp)
-	int	flag;
-	char	*logfile;
-	FILE	**fp;
+do_log(int flag, char *logfile, FILE **fp)
 /****************************************************************************/
 {
 	time_t	t;
@@ -221,9 +218,7 @@ set_log_file(char *filename)
  * this function does nothing. 
  */
 void
-add_to_log(fp, line)
-	FILE	*fp;
-	char	*line;
+add_to_log(FILE *fp, char *line)
 {
 	if (fp)
 	{

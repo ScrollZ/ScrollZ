@@ -1016,9 +1016,7 @@ IrcCommand irc_command[] =
  * matched, but the first was as exact match, cnt is -4.
  */
 static	IrcCommand *
-find_command(com, cnt)
-	char	*com;
-	int	*cnt;
+find_command( char *com, int *cnt)
 {
  	size_t	len;
 
@@ -1712,7 +1710,7 @@ static char *fix_channel(char *channel)
 
     if (!is_channel(channel)) {
         strcpy(chanbuf, "#");
-        strmcat(chanbuf, channel, sizeof(chanbuf));
+        strmcat(chanbuf, channel, sizeof(chanbuf) - 1);
     }
     else strmcpy(chanbuf, channel, sizeof(chanbuf));
     return(chanbuf);
@@ -1979,11 +1977,8 @@ info(char *command, char *args, char *subargs)
 void
 /**************************** PATCHED by Flier ******************************/
 /*ison_now(notused, nicklist, notused2)*/
-ison_now(notused,notused2,nicklist)
+ison_now(WhoisStuff *notused, char *notused2, char *nicklist)
 /****************************************************************************/
-	WhoisStuff	*notused;
-	char		*nicklist,
-			*notused2;
 {
 	if (do_hook(current_numeric, "%s", nicklist))
 /**************************** Patched by Flier ******************************/
@@ -2529,8 +2524,8 @@ redirect_msg(char *dest, char *msg)
 	strcat(buffer, " ");
 	strcat(buffer, msg);*/
 	strmcpy(buffer, dest, sizeof(buffer));
-	strmcat(buffer, " ", sizeof(buffer));
-	strmcat(buffer, msg, sizeof(buffer));
+	strmcat(buffer, " ", sizeof(buffer) - 1);
+	strmcat(buffer, msg, sizeof(buffer) - 1);
 /****************************************************************************/
 	e_privmsg("PRIVMSG", buffer, NULL);
 }
@@ -3052,8 +3047,8 @@ send_text(char *org_nick, char *line, char *command)
 /**************************** Patched by Flier ******************************/
 					/*strcat(nick_list, ",");
 					strcat(nick_list, nick);*/
-					strmcat(nick_list, ",", sizeof(nick_list));
-					strmcat(nick_list, nick, sizeof(nick_list));
+					strmcat(nick_list, ",", sizeof(nick_list) - 1);
+					strmcat(nick_list, nick, sizeof(nick_list) - 1);
 /****************************************************************************/
 				}
 				else
@@ -3185,8 +3180,8 @@ send_text(char *org_nick, char *line, char *command)
 /**************************** Patched by Flier ******************************/
 					/*strcat(nick_list, ",");
 					strcat(nick_list, nick);*/
-					strmcat(nick_list, ",", sizeof(nick_list));
-					strmcat(nick_list, nick, sizeof(nick_list));
+					strmcat(nick_list, ",", sizeof(nick_list) - 1);
+					strmcat(nick_list, nick, sizeof(nick_list) - 1);
 /****************************************************************************/
 				}
 				else

@@ -1085,9 +1085,9 @@ p_quit(char *from, char **ArgList)
                                         if (strlen(chan->channel)+strlen(chanbuf)>=sizeof(chanbuf)-1)
                                             continue;
                                         if (joiner) {
-                                            if (*chanbuf) strmcat(chanbuf,",",sizeof(chanbuf));
+                                            if (*chanbuf) strmcat(chanbuf,",",sizeof(chanbuf) - 1);
                                             else strcpy(chanbuf,"(");
-                                            strmcat(chanbuf,chan->channel,sizeof(chanbuf));
+                                            strmcat(chanbuf,chan->channel,sizeof(chanbuf) - 1);
                                             chanbuf[sizeof(chanbuf)-1]='\0';
                                         }
                                     }
@@ -1098,7 +1098,7 @@ p_quit(char *from, char **ArgList)
                                         chanbuf[sizeof(chanbuf)-2]=' ';
                                         chanbuf[sizeof(chanbuf)-1]='\0';
                                     }
-                                    else strmcat(chanbuf,") ",sizeof(chanbuf));
+                                    else strmcat(chanbuf,") ",sizeof(chanbuf) - 1);
                                 }
                                 for (winelem=winlist;;) {
                                     if (winelem) to_window=winelem->window;
@@ -1412,9 +1412,9 @@ p_channel(char *from, char **ArgList)
                         if (FromUserHost) {
                             if (HandleJoin(joiner, from, FromUserHost, channel, chan) && !donelj) {
                                 strmcpy(tmpbuf, from, sizeof(tmpbuf));
-                                strmcat(tmpbuf, "/", sizeof(tmpbuf));
-                                if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf));
-                                strmcat(tmpbuf, channel, sizeof(tmpbuf));
+                                strmcat(tmpbuf, "/", sizeof(tmpbuf) - 1);
+                                if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf) - 1);
+                                strmcat(tmpbuf, channel, sizeof(tmpbuf) - 1);
                                 malloc_strcpy(&(server_list[parsing_server_index].LastJoin), tmpbuf);
                                 update_all_status();
                             }
@@ -1441,9 +1441,9 @@ p_channel(char *from, char **ArgList)
 /**************************** PATCHED by Flier ******************************/
                 else if (flag != IGNORED) {
                     strmcpy(tmpbuf, from, sizeof(tmpbuf));
-                    strmcat(tmpbuf, "/", sizeof(tmpbuf));
-                    if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf));
-                    strmcat(tmpbuf, channel, sizeof(tmpbuf));
+                    strmcat(tmpbuf, "/", sizeof(tmpbuf) - 1);
+                    if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf) - 1);
+                    strmcat(tmpbuf, channel, sizeof(tmpbuf) - 1);
                     malloc_strcpy(&(server_list[parsing_server_index].LastJoin), tmpbuf);
                     update_all_status();
                 }
@@ -1773,7 +1773,7 @@ p_kick(char *from, char **ArgList)
                         if (chan) {
                             if (chan->AutoRejoin) {
                                 snprintf(tmpbuf,sizeof(tmpbuf),"%s ",chan->channel);
-                                if (chan->key) strmcat(tmpbuf,chan->key, sizeof(tmpbuf));
+                                if (chan->key) strmcat(tmpbuf,chan->key, sizeof(tmpbuf) - 1);
                                 rejoin=1;
                             }
                             chan->kick++;

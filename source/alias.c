@@ -514,11 +514,7 @@ static	int	function_stkptr = 0;
  * will return anything.  Otherwise, the number of matches will be returned. 
  */
 static	Alias	*
-find_alias(list, name, do_unlink, match)
-	Alias	**list;
-	char	*name;
-	int	do_unlink;
-	int	*match;
+find_alias(Alias **list, char *name, int do_unlink, int *match)
 {
 	Alias	*tmp,
 		*last = (Alias *) 0;
@@ -575,9 +571,7 @@ find_alias(list, name, do_unlink, match)
  * alphabetized by name 
  */
 static	void	
-insert_alias(list, nalias)
-	Alias	**list;
-	Alias	*nalias;
+insert_alias(Alias **list, Alias *nalias)
 {
 	Alias	*tmp,
 		*last,
@@ -701,8 +695,7 @@ word_count(char *str)
 }
 
 static	u_char	*
-built_in_alias(c)
-	int	c;
+built_in_alias(int c)
 {
 	BuiltIns	*tmp;
 	u_char	*ret = (u_char *) 0;
@@ -1573,15 +1566,11 @@ do_alias_string(void)
  * when [] is specified.  
  */
 static	void	
-expander_addition(buff, add, length, quote_em)
 #ifndef USE_OLD_ALIAS_ALLOC
-	char	**buff,
+expander_addition(char **buff, char *add, int length, char *quote_em)
 #else /* USE_OLD_ALIAS_ALLOC */
-	char	*buff,
+expander_addition(char *buff, char *add, int length, char *quote_em)
 #endif /* USE_OLD_ALIAS_ALLOC */
-		*add;
-	int	length;
-	char	*quote_em;
 {
 	char	format[40],
 		buffer[BIG_BUFFER_SIZE+1],
@@ -2259,9 +2248,7 @@ execute_alias(char *alias_name, char *ealias, char *args)
  * such a way that they can be read back in using LOAD or the -l switch 
  */
 void
-save_aliases(fp, do_all)
-	FILE	*fp;
-	int	do_all;
+save_aliases(FILE *fp, int do_all)
 {
 	Alias	*tmp;
 
@@ -2276,20 +2263,20 @@ save_aliases(fp, do_all)
 /* The Built-In Alias expando functions */
 #ifndef LITE
 static	u_char	*
-alias_line()
+alias_line(void)
 {
 	return ((u_char *) get_input());
 }
 #endif
 
 static	u_char	*
-alias_buffer()
+alias_buffer(void)
 {
 	return ((u_char *) cut_buffer);
 }
 
 static	u_char	*
-alias_time()
+alias_time(void)
 {
 	static char timestr[16];
 
@@ -2297,63 +2284,63 @@ alias_time()
 }
 
 static	u_char	*
-alias_dollar()
+alias_dollar(void)
 {
 	return ((u_char *) "$");
 }
 
 static	u_char	*
-alias_detected()
+alias_detected(void)
 {
 	return (last_notify_nick);
 }
 
 static	u_char	*
-alias_nick()
+alias_nick(void)
 {
 	return (u_char *) ((from_server >= 0) ? get_server_nickname(from_server) : nickname);
 }
 
 static	u_char	*
-alias_away()
+alias_away(void)
 {
 	return (u_char *) ((from_server >= 0) ? server_list[from_server].away : empty_string);
 }
 
 static	u_char	*
-alias_sent_nick()
+alias_sent_nick(void)
 {
 	return (sent_nick) ? sent_nick : (u_char *) empty_string;
 }
 
 static	u_char	*
-alias_recv_nick()
+alias_recv_nick(void)
 {
 	return (recv_nick) ? recv_nick : (u_char *) empty_string;
 }
 
 #ifndef LITE
 static	u_char	*
-alias_msg_body()
+alias_msg_body(void)
 {
 	return (sent_body) ? sent_body : (u_char *) empty_string;
 }
 #endif
 
 static	u_char	*
-alias_joined_nick()
+alias_joined_nick(void)
 {
 	return (joined_nick) ? joined_nick : (u_char *) empty_string;
 }
 
 static	u_char	*
-alias_public_nick()
+alias_public_nick(void)
 {
 	return (public_nick) ? public_nick : (u_char *) empty_string;
 }
 
 static	u_char	*
-alias_channel()
+alias_channel(void)
 {
 	char	*tmp;
 
@@ -2361,7 +2348,7 @@ alias_channel()
 }
 
 static	u_char	*
-alias_server()
+alias_server(void)
 {
 	return (u_char *) ((parsing_server_index != -1) ?
 		get_server_itsname(parsing_server_index) :
@@ -2370,7 +2357,7 @@ alias_server()
 }
 
 static	u_char	*
-alias_query_nick()
+alias_query_nick(void)
 {
 	char	*tmp;
 
@@ -2378,7 +2365,7 @@ alias_query_nick()
 }
 
 static	u_char	*
-alias_target()
+alias_target(void)
 {
 	char	*tmp;
 
@@ -2386,13 +2373,13 @@ alias_target()
 }
 
 static	u_char	*
-alias_invite()
+alias_invite(void)
 {
 	return (u_char *) ((invite_channel) ? invite_channel : empty_string);
 }
 
 static	u_char	*
-alias_cmdchar()
+alias_cmdchar(void)
 {
 	static	u_char	thing[2];
 	u_char	*cmdu_chars;
@@ -2405,14 +2392,14 @@ alias_cmdchar()
 }
 
 static	u_char	*
-alias_oper()
+alias_oper(void)
 {
 	return (u_char *) ((from_server >= 0 && get_server_operator(from_server)) ?
 		get_string_var(STATUS_OPER_VAR) : empty_string);
 }
 
 static	u_char	*
-alias_chanop()
+alias_chanop(void)
 {
 	u_char	*tmp;
 
@@ -2422,7 +2409,7 @@ alias_chanop()
 }
 
 static	u_char	*
-alias_modes()
+alias_modes(void)
 {
 	u_char	*tmp;
 
@@ -2431,13 +2418,13 @@ alias_modes()
 }
 
 static	u_char	*
-alias_version()
+alias_version(void)
 {
 	return  (irc_version);
 }
 
 static	u_char	*
-alias_currdir()
+alias_currdir(void)
 {
 	static	u_char	dirbuf[1024];
 
@@ -2446,7 +2433,7 @@ alias_currdir()
 }
 
 static	u_char	*
-alias_current_numeric()
+alias_current_numeric(void)
 {
 	static	u_char	number[4];
 
@@ -2455,7 +2442,7 @@ alias_current_numeric()
 }
 
 static	u_char	*
-alias_server_version()
+alias_server_version(void)
 {
 	char	*s;
 
@@ -2465,7 +2452,7 @@ alias_server_version()
 }
 
 /**************************** PATCHED by Flier ******************************/
-static u_char *alias_ScrollZ_version() {
+static u_char *alias_ScrollZ_version(void) {
     static u_char tmpbuf[mybufsize / 16];
 
     snprintf((char *) tmpbuf, sizeof(tmpbuf), "%s [%s]", ScrollZver1, VersionInfo);
@@ -2473,7 +2460,7 @@ static u_char *alias_ScrollZ_version() {
 }
 
 #ifdef CELE
-static u_char *alias_Celerity_version() {
+static u_char *alias_Celerity_version(void) {
     static u_char tmpbuf[32];
 
     snprintf((char *) tmpbuf, sizeof(tmpbuf), "%s", CelerityVersion);
@@ -2558,8 +2545,7 @@ alias(char *command, char *args, char *subargs)
 
 
 u_char	*
-function_left(input)
- 	u_char	*input;
+function_left(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*count;
@@ -2577,8 +2563,7 @@ function_left(input)
 }
 
 u_char	*
-function_right(input)
-	u_char	*input;
+function_right(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*count;
@@ -2597,8 +2582,7 @@ function_right(input)
 }
 
 u_char	*
-function_mid(input)
-	u_char	*input;
+function_mid(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*mid_index;
@@ -2670,8 +2654,7 @@ randm(l)
 /****************************************************************************/
 
 u_char	*
-function_rand(input)
-	u_char	*input;
+function_rand(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	tmp[40];
@@ -2695,8 +2678,7 @@ function_rand(input)
 }
 
 u_char	*
-function_srand(input)
-	u_char	*input;
+function_srand(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -2714,8 +2696,7 @@ function_srand(input)
 
 /*ARGSUSED*/
 u_char	*
-function_time(input)
-	u_char	*input;
+function_time(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	time_t	ltime;
@@ -2729,8 +2710,7 @@ function_time(input)
 
 #ifndef LITE
 u_char	*
-function_stime(input)
-	u_char	*input;
+function_stime(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	time_t	ltime;
@@ -2742,8 +2722,7 @@ function_stime(input)
 }
 
 u_char	*
-function_tdiff(input)
-	u_char	*input;
+function_tdiff(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	time_t	ltime;
@@ -2788,8 +2767,7 @@ function_tdiff(input)
 #endif
 
 u_char	*
-function_index(input)
-	u_char	*input;
+function_index(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*schars;
@@ -2806,8 +2784,7 @@ function_index(input)
 }
 
 u_char	*
-function_rindex(input)
-	u_char	*input;
+function_rindex(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*schars;
@@ -2824,8 +2801,7 @@ function_rindex(input)
 }
 
 u_char	*
-function_match(input)
-	u_char	*input;
+function_match(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*pattern;
@@ -2856,8 +2832,7 @@ function_match(input)
 
 #ifndef LITE
 u_char	*
-function_rmatch(input)
-	u_char	*input;
+function_rmatch(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*pattern;
@@ -2889,8 +2864,7 @@ function_rmatch(input)
 
 /*ARGSUSED*/
 u_char	*
-function_userhost(input)
-	u_char	*input;
+function_userhost(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -2899,8 +2873,7 @@ function_userhost(input)
 }
 
 u_char	*
-function_strip(input)
-	u_char	*input;
+function_strip(u_char *input)
 {
 	char	tmpbuf[128], *result;
 	u_char	*retval = (u_char *) 0;
@@ -2930,8 +2903,7 @@ function_strip(input)
 }
 
 u_char	*
-function_encode(input)
-	u_char	*input;
+function_encode(u_char *input)
 {
 	u_char	*result;
 	u_char	*c;
@@ -2949,8 +2921,7 @@ function_encode(input)
 
 
 u_char	*
-function_decode(input)
-	u_char	*input;
+function_decode(u_char *input)
 {
 	u_char	*result;
 	u_char	*c;
@@ -2970,8 +2941,7 @@ function_decode(input)
 }
 
 u_char	*
-function_ischannel(input)
-	u_char	*input;
+function_ischannel(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -2980,8 +2950,7 @@ function_ischannel(input)
 }
 
 u_char	*
-function_ischanop(input)
-	u_char	*input;
+function_ischanop(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*nick;
@@ -2998,8 +2967,7 @@ function_ischanop(input)
 #ifdef HAVE_CRYPT
 
 u_char *
-function_crypt(input)
-	u_char *input;
+function_crypt(u_char *input)
 {
 	u_char	*result = (char *)0;
 	char	*salt;
@@ -3014,8 +2982,7 @@ function_crypt(input)
 #endif /* HAVE_CRYPT */
 
 u_char *
-function_hasvoice(input)
-	u_char *input;
+function_hasvoice(u_char *input)
 {
 	u_char	*result = (u_char *)0;
 	char	*nick;
@@ -3029,8 +2996,7 @@ function_hasvoice(input)
 }
 
 u_char *
-function_dcclist(Nick)
-	u_char *Nick;
+function_dcclist(u_char *Nick)
 {
 	u_char *result;
 	DCC_list *Client;
@@ -3083,8 +3049,7 @@ function_dcclist(Nick)
 }
 
 u_char *
-function_chatpeers(dummy)
-	u_char *dummy;
+function_chatpeers(u_char *dummy)
 {
 	u_char *result;
 	DCC_list *Client;
@@ -3113,8 +3078,7 @@ function_chatpeers(dummy)
 #endif /* LITE */
 
 u_char	*
-function_word(input)
-	u_char	*input;
+function_word(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*count;
@@ -3139,8 +3103,7 @@ function_word(input)
 }
 
 u_char	*
-function_querynick(input)
-	u_char	*input;
+function_querynick(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	Window	*win;
@@ -3155,8 +3118,7 @@ function_querynick(input)
 
 #ifndef LITE
 u_char	*
-function_windows(input)
-	u_char	*input;
+function_windows(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	Win_Trav stuff;
@@ -3184,8 +3146,7 @@ function_windows(input)
 }
 
 u_char	*
-function_screens(input)
-	u_char	*input;
+function_screens(u_char *input)
 {
 	Screen	*list;
 	u_char	*result = (u_char *) 0;
@@ -3205,8 +3166,7 @@ function_screens(input)
 }
 
 u_char	*
-function_notify(input)
-	u_char	*input;
+function_notify(u_char *input)
 {
 	u_char	*result;
 
@@ -3225,8 +3185,7 @@ function_notify(input)
  *	ALL MSGS PUBLIC WALLS WALLOPS INVITES NOTICES NOTES CTCP CRAP
  */
 u_char	*
-function_ignored(input)
-	u_char	*input;
+function_ignored(u_char *input)
 {
 	u_char	*result = (u_char *) 0, *userhost, *nick;
 	int type;
@@ -3261,8 +3220,7 @@ do_zero:
 }
 
 u_char	*
-function_winserver(input)
-	u_char	*input;
+function_winserver(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	tmp[10];
@@ -3279,8 +3237,7 @@ function_winserver(input)
 #endif
 
 u_char	*
-function_winservergroup(input)
-	u_char	*input;
+function_winservergroup(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	tmp[10];
@@ -3297,8 +3254,7 @@ function_winservergroup(input)
 
 #ifndef LITE
 u_char	*
-function_winvisible(input)
-	u_char	*input;
+function_winvisible(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	tmp[10];
@@ -3314,8 +3270,7 @@ function_winvisible(input)
 }
 
 u_char	*
-function_winnum(input)
-	u_char	*input;
+function_winnum(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	tmp[10];
@@ -3326,8 +3281,7 @@ function_winnum(input)
 }
 
 u_char	*
-function_winnam(input)
-	u_char	*input;
+function_winnam(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	Window	*win;
@@ -3345,8 +3299,7 @@ function_winnam(input)
  * status bars, etc.. -Toasty
  */
 u_char    *
-function_winrows(input)
-        u_char   *input;
+function_winrows(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -3367,8 +3320,7 @@ function_winrows(input)
  * column/width) column value -Toasty
  */
 u_char	*
-function_wincols(input)
-	u_char	*input;
+function_wincols(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -3385,8 +3337,7 @@ function_wincols(input)
 }
 
 u_char	*
-function_connect(input)
-	u_char	*input;
+function_connect(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*host;
@@ -3403,8 +3354,7 @@ function_connect(input)
 
 
 u_char	*
-function_listen(input)
-	u_char	*input;
+function_listen(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 
@@ -3419,8 +3369,7 @@ function_listen(input)
 #endif /* LITE */
 
 u_char	*
-function_toupper(input)
-	u_char	*input;
+function_toupper(u_char *input)
 {
 	u_char	*new = (u_char *) 0,
 		*ptr;
@@ -3434,8 +3383,7 @@ function_toupper(input)
 }
 
 u_char	*
-function_tolower(input)
-	u_char	*input;
+function_tolower(u_char *input)
 {
 	u_char	*new = (u_char *) 0,
 		*ptr;
@@ -3449,8 +3397,7 @@ function_tolower(input)
 }
 
 u_char	*
-function_channels(input)
-	u_char	*input;
+function_channels(u_char *input)
 {
 	Window	*window;
 
@@ -3467,15 +3414,13 @@ function_channels(input)
 
 #ifndef LITE
 u_char	*
-function_servers(input)
-	u_char	*input;
+function_servers(u_char *input)
 {
 	return (u_char *) create_server_list();
 }
 
 u_char	*
-function_servertype(input)
-	u_char	*input;
+function_servertype(u_char *input)
 {
 	int server;
 	char *s;
@@ -3529,8 +3474,7 @@ function_servertype(input)
 #endif /* LITE */
 
 u_char	*
-function_onchannel(input)
-	u_char	*input;
+function_onchannel(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	*nick;
@@ -3546,8 +3490,7 @@ function_onchannel(input)
 
 #ifndef LITE
 u_char	*
-function_pid(input)
-	u_char	*input;
+function_pid(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	u_char	lbuf[32];	/* plenty big enough for %d */
@@ -3558,8 +3501,7 @@ function_pid(input)
 }
 
 u_char	*
-function_ppid(input)
-	u_char	*input;
+function_ppid(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	u_char	lbuf[32];	/* plenty big enough for %d */
@@ -3579,8 +3521,7 @@ function_ppid(input)
 #ifndef CELESCRP
 /****************************************************************************/
 u_char	*
-function_chanusers(input)
-	u_char	*input;
+function_chanusers(u_char *input)
 {
 	ChannelList	*chan;
 	NickList	*nicks;
@@ -3645,8 +3586,7 @@ function_chanusers(input)
  */
 #ifdef HAVE_STRFTIME
 u_char	*
-function_strftime(input)
-	u_char 	*input;
+function_strftime(u_char *input)
 {
 	char	result[128];
 	time_t	ltime;
@@ -3684,8 +3624,7 @@ function_strftime(input)
  * idle() patch from scottr (scott.reynolds@plexus.com)
  */
 u_char	*
-function_idle(input)
-	u_char 	*input;
+function_idle(u_char *input)
 {
 	u_char	*result = (u_char *) 0;
 	char	lbuf[20];
@@ -3697,8 +3636,7 @@ function_idle(input)
 
 #ifndef LITE
 u_char	*
-function_urlencode(input)
-u_char *input;
+function_urlencode(u_char *input)
 {
     int	i = 0;
     u_char *result;
@@ -3730,8 +3668,7 @@ u_char *input;
 }
 
 u_char	*
-function_chr(input)
-u_char *input;
+function_chr(u_char *input)
 {
     char c;
     char *tmpstr;
@@ -3750,8 +3687,7 @@ u_char *input;
 }
 
 u_char	*
-function_shellfix(input)
-	u_char *input;
+function_shellfix(u_char *input)
 {
 	u_char	*result;
 	u_char	*c;
@@ -3785,8 +3721,7 @@ function_shellfix(input)
 }
 
 u_char	*
-function_filestat(input)
-	u_char *input;
+function_filestat(u_char *input)
 {
 	struct	stat statbuf;
 	u_char	*result = (char *) 0;
@@ -3811,8 +3746,7 @@ function_filestat(input)
 
 /**************************** Patched by Flier ******************************/
 #ifndef LITE
-u_char *function_open(words)
-u_char *words;
+u_char *function_open(u_char *words)
 {
     u_char *result=(char *) 0;
     char *filename=(char *) 0;
@@ -3831,8 +3765,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_close(words)
-u_char *words;
+u_char *function_close(u_char *words)
 {
     char *args=(char *) 0;
     u_char *result=(char *) 0;
@@ -3847,8 +3780,7 @@ u_char *words;
     return(result);
 }	
 
-u_char *function_read(words)
-u_char *words;
+u_char *function_read(u_char *words)
 {
     char *args=(char *) 0;
     u_char *result=(char *) 0;
@@ -3861,8 +3793,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_write(words)
-u_char *words;
+u_char *function_write(u_char *words)
 {
     char *args=(char *) 0;
     u_char *result=(char *) 0;
@@ -3878,8 +3809,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_eof(words)
-u_char *words;
+u_char *function_eof(u_char *words)
 {
     char *args=(char *) 0;
     u_char *result=(char *) 0;
@@ -3894,8 +3824,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_rename(words)
-u_char *words;
+u_char *function_rename(u_char *words)
 {
     char *oldname=(char *) 0;
     char *newname=(char *) 0;
@@ -3916,8 +3845,7 @@ u_char *words;
 }	
 #endif
 
-u_char *function_intuhost(words)
-u_char *words;
+u_char *function_intuhost(u_char *words)
 {
     u_char *result=(char *) 0;
     char *args=(char *) 0;
@@ -3935,8 +3863,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_checkuser(words)
-u_char *words;
+u_char *function_checkuser(u_char *words)
 {
     u_char *result=(char *) 0;
     char *args=(char *) 0;
@@ -3949,10 +3876,10 @@ u_char *words;
             if ((tmpfriend=CheckUsers(args,words))) {
                 *locbuf='\0';
                 BuildPrivs(tmpfriend,locbuf);
-                strmcat(locbuf," ",sizeof(locbuf));
-                strmcat(locbuf,tmpfriend->userhost,sizeof(locbuf));
-                strmcat(locbuf," ",sizeof(locbuf));
-                strmcat(locbuf,tmpfriend->channels,sizeof(locbuf));
+                strmcat(locbuf," ",sizeof(locbuf) - 1);
+                strmcat(locbuf,tmpfriend->userhost,sizeof(locbuf) - 1);
+                strmcat(locbuf," ",sizeof(locbuf) - 1);
+                strmcat(locbuf,tmpfriend->channels,sizeof(locbuf) - 1);
                 malloc_strcpy((char **) &result,locbuf);
                 return(result);
             }
@@ -3962,8 +3889,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_checkshit(words)
-u_char *words;
+u_char *function_checkshit(u_char *words)
 {
     u_char *result=(char *) 0;
     char *args=(char *) 0;
@@ -3980,12 +3906,12 @@ u_char *words;
                 if ((abk->shit)&4) strcat(locbuf,"I");
                 if ((abk->shit)&8) strcat(locbuf,"P");
                 if ((abk->shit)&16) strcat(locbuf,"D");
-                strmcat(locbuf," ",sizeof(locbuf));
-                strmcat(locbuf,abk->userhost,sizeof(locbuf));
-                strmcat(locbuf," ",sizeof(locbuf));
-                strmcat(locbuf,abk->channels,sizeof(locbuf));
-                strmcat(locbuf," ",sizeof(locbuf));
-                strmcat(locbuf,abk->reason,sizeof(locbuf));
+                strmcat(locbuf," ",sizeof(locbuf) - 1);
+                strmcat(locbuf,abk->userhost,sizeof(locbuf) - 1);
+                strmcat(locbuf," ",sizeof(locbuf) - 1);
+                strmcat(locbuf,abk->channels,sizeof(locbuf) - 1);
+                strmcat(locbuf," ",sizeof(locbuf) - 1);
+                strmcat(locbuf,abk->reason,sizeof(locbuf) - 1);
             }
             else strcpy(locbuf,"-1");
             malloc_strcpy((char **) &result,locbuf);
@@ -3996,8 +3922,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_stripansi(words)
-u_char *words;
+u_char *function_stripansi(u_char *words)
 {
     u_char *result=(char *) 0;
     char locbuf[2*mybufsize];
@@ -4010,8 +3935,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_stripcrap(words)
-u_char *words;
+u_char *function_stripcrap(u_char *words)
 {
     u_char *result = NULL;
     char locbuf[2 * mybufsize];
@@ -4024,8 +3948,7 @@ u_char *words;
     return(result);
 }
 
-u_char *function_pattern(words)
-u_char *words;
+u_char *function_pattern(u_char *words)
 {
     char    *tmpstr;
     char    *pattern;
@@ -4132,8 +4055,7 @@ u_char *words;
 }*/
 
 #ifndef LITE
-u_char *function_color(words)
-u_char *words;
+u_char *function_color(u_char *words)
 {
     u_char *result = NULL;
 #ifdef WANTANSI
@@ -4184,8 +4106,7 @@ u_char *words;
 #endif /* LITE */
 
 #if !defined(CELESCRP) && !defined(LITE)
-u_char *function_uhost(input)
-u_char *input;
+u_char *function_uhost(u_char *input)
 {
     char *tmp;
     u_char *result=(char *) 0;
@@ -4195,8 +4116,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_hhost(input)
-u_char *input;
+u_char *function_hhost(u_char *input)
 {
     char *tmp;
     u_char *result=(char *) 0;
@@ -4206,8 +4126,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_topic(input)
-u_char *input;
+u_char *function_topic(u_char *input)
 {
     u_char *result=(char *) 0;
     char *channel;
@@ -4218,15 +4137,14 @@ u_char *input;
         (chan=lookup_channel(channel,from_server,0)) && chan->topicstr) {
         if (chan->topicwho) snprintf(locbuf,sizeof(locbuf),"%s %ld ",chan->topicwho,chan->topicwhen);
         else strcpy(locbuf,"unknown 0 ");
-        strmcat(locbuf,chan->topicstr,sizeof(locbuf));
+        strmcat(locbuf,chan->topicstr,sizeof(locbuf) - 1);
         malloc_strcpy((char **) &result,locbuf);
     }
     else malloc_strcpy((char **) &result,empty_string);
     return(result);
 }
 
-u_char *function_strlen(input)
-u_char *input;
+u_char *function_strlen(u_char *input)
 {
     u_char *result=(char *) 0;
     char locbuf[2*mybufsize];
@@ -4239,8 +4157,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_strnum(input)
-u_char *input;
+u_char *function_strnum(u_char *input)
 {
     int  count=0;
     char *tmp=input;
@@ -4265,8 +4182,7 @@ u_char *input;
 #endif /* !CELESCRP && !LITE */
 
 #ifndef LITE
-u_char *function_fsize(input)
-u_char *input;
+u_char *function_fsize(u_char *input)
 {
     int  fexists;
     char *filename=(char *) 0;
@@ -4299,8 +4215,7 @@ u_char *input;
    Returns empty string on error
 */
 #ifndef CELESCRP
-u_char *function_sar(word)
-u_char *word;
+u_char *function_sar(u_char *word)
 {
     int	variable=0,global=0,searchlen;
     unsigned int display=window_display;
@@ -4380,8 +4295,7 @@ u_char *word;
    Replaces character from set1 with character on the same position in set2 
    Returns empty string on error
 */
-u_char *function_tr(input)
-u_char *input;
+u_char *function_tr(u_char *input)
 {
     int i;
     char delim;
@@ -4418,8 +4332,7 @@ u_char *input;
 #endif /* LITE */
 
 #ifdef COUNTRY
-u_char *function_country(input)
-u_char *input;
+u_char *function_country(u_char *input)
 {
     int i;
     u_char *result=(char *) 0;
@@ -4706,8 +4619,7 @@ u_char *input;
 #endif
 
 #if !defined(CELESCRP) && !defined(LITE)
-u_char *function_cdccslots(input)
-u_char *input;
+u_char *function_cdccslots(u_char *input)
 {
     int  slots=0;
     u_char *result=(char *) 0;
@@ -4720,8 +4632,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_cdccqslots(input)
-u_char *input;
+u_char *function_cdccqslots(u_char *input)
 {
     int  slots=0;
     u_char *result=(char *) 0;
@@ -4735,8 +4646,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_url(input)
-u_char *input;
+u_char *function_url(u_char *input)
 {
     int urlnum = 9999;
     int showtarget = 0;
@@ -4767,8 +4677,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_strstr(input)
-u_char *input;
+u_char *function_strstr(u_char *input)
 {
     u_char *result = (char *) 0;
     char *tmpstr = (char *) 0;
@@ -4788,8 +4697,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_szvar(input)
-u_char *input;
+u_char *function_szvar(u_char *input)
 {
     int  i;
     u_char *result=(char *) 0;
@@ -4937,8 +4845,7 @@ u_char *input;
 }
 #endif /* !CELESCRP && !LITE */
 
-u_char *function_stamp(input)
-u_char *input;
+u_char *function_stamp(u_char *input)
 {
     u_char *result = NULL;
     char *stampbuf = TimeStamp(0);
@@ -4948,8 +4855,7 @@ u_char *input;
     return(result);
 }
 
-u_char *function_chankey(input)
-u_char *input;
+u_char *function_chankey(u_char *input)
 {
     char *channel;
     u_char *result = NULL;
@@ -4965,8 +4871,7 @@ u_char *input;
 }
 
 #ifdef HAVE_REGCOMP
-u_char *function_regexp(input)
-u_char *input;
+u_char *function_regexp(u_char *input)
 {
     char *pattern;
     u_char *result = NULL;
@@ -4987,8 +4892,7 @@ u_char *input;
 }
 
 #define REGREPL_COUNT 10
-u_char *function_regexpreplace(input)
-u_char *input;
+u_char *function_regexpreplace(u_char *input)
 {
     char *x;
     char *pattern;

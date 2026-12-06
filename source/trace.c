@@ -51,8 +51,8 @@ char *BitsToTraceLevel(long mask)
         *buf = '\0';
         for (i = 0; TraceAreas[i].value; i++) {
             if (mask & TraceAreas[i].value) {
-                strmcat(buf, TraceAreas[i].area, sizeof(buf));
-                strmcat(buf, " ", sizeof(buf));
+                strmcat(buf, TraceAreas[i].area, sizeof(buf) - 1);
+                strmcat(buf, " ", sizeof(buf) - 1);
             }
         }
     }
@@ -195,7 +195,7 @@ void TraceServerInfo(int indent, int fullinfo)
 
     *tmpbuf = '\0';
     for (i = 0; i < indent; i++)
-        strmcat(tmpbuf, " ", sizeof(tmpbuf));
+        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
 
     for (i = 0; i < number_of_servers; i++) {
         Trace(SZ_TRACE_SERVER, "%sserver %d) %s:%d", tmpbuf, i,
@@ -233,7 +233,7 @@ void TraceChannelInfo(int indent, ChannelList *channels)
 
     *tmpbuf = '\0';
     for (i = 0; i < indent; i++)
-        strmcat(tmpbuf, " ", sizeof(tmpbuf));
+        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
 
     for (chan = channels; chan; chan = chan->next) {
         Trace(SZ_TRACE_SERVER, "%schannel %s (%p), server %d, mode %lu (%s)",
@@ -264,7 +264,7 @@ void TraceNickListInfo(int indent, NickList *nicks)
 
     *tmpbuf = '\0';
     for (i = 0; i < indent; i++)
-        strmcat(tmpbuf, " ", sizeof(tmpbuf));
+        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
 
     for (nick = nicks; nick; nick = nick->next) {
         Trace(SZ_TRACE_SERVER, "%snick %s (%s)",
@@ -296,7 +296,7 @@ void TraceWindowInfo(int indent, Window *window)
 
     *tmpbuf = '\0';
     for (i = 0; i < indent; i++)
-        strmcat(tmpbuf, " ", sizeof(tmpbuf));
+        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
 
     do {
         if (window) tmp = window;

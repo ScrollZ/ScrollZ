@@ -192,7 +192,7 @@ void my_addstr(char *str, int len)
  * boundaries.
  */
 static	Screen	*
-create_new_screen()
+create_new_screen(void)
 {
 	Screen	*new = NULL,
 		**list;
@@ -254,11 +254,7 @@ create_new_screen()
  * input prompt accordingly.
  */
 void
-add_wait_prompt(prompt, func, data, type)
-	char	*prompt;
-	void	(*func) _((char *, char *));
-	char	*data;
-	int	type;
+add_wait_prompt(char *prompt, void (*func)(char *, char *), char *data, int type)
 {
 	WaitPrompt **AddLoc,
 		   *New;
@@ -279,8 +275,7 @@ add_wait_prompt(prompt, func, data, type)
 }
 
 void
-set_current_screen(screen)
-	Screen	*screen;
+set_current_screen(Screen *screen)
 {
 	if (screen->alive)
 		current_screen = screen;
@@ -334,8 +329,7 @@ check_screen_redirect(char *nick)
 
 #ifdef WINDOW_CREATE
 void
-kill_screen(screen)
-	Screen	*screen;
+kill_screen(Screen *screen)
 {
 	Window	*window;
 
@@ -361,8 +355,7 @@ kill_screen(screen)
 }
 
 int
-is_main_screen(screen)
-	Screen	*screen;
+is_main_screen(Screen *screen)
 {
 	return (screen == main_screen);
 }
@@ -373,8 +366,7 @@ is_main_screen(screen)
 /*static	int*/
 int
 /****************************************************************************/
-is_main_screen(screen)
-	Screen	*screen;
+is_main_screen(Screen *screen)
 {
 	return 1;
 }
@@ -388,8 +380,7 @@ is_main_screen(screen)
  * if it should be left alone. 
  */
 void
-scroll_window(window)
-	Window	*window;
+scroll_window(Window *window)
 {
 	if (dumb)
 		return;
@@ -554,9 +545,7 @@ display_bold(int flag)
 }
 
 static void
-display_text(ustr, length)
-	char   *ustr;
-	size_t length;
+display_text(char *ustr, size_t length)
 {
 	iconv_const char *str = (iconv_const char *)ustr;
 
@@ -582,7 +571,6 @@ display_text(ustr, length)
 				converter = iconv_open(display_encoding, "UTF-8");
 				if (converter == (iconv_t)(-1))
 				{
-					iconv_close(converter);
 					converter = NULL;
 				}
 			}
@@ -907,13 +895,7 @@ output_line(char *str, int startpos)
  * else (i.e. status line, input line). 
  */
 int
-rite(window, str, show, redraw, backscroll, logged)
-	Window	*window;
-	char	*str;
-	int	show,
-		redraw,
-		backscroll,
-		logged;
+rite(Window *window, char *str, int show, int redraw, int backscroll, int logged)
 {
 	static	int	high = OFF;
 	Screen	*old_current_screen = current_screen;
@@ -1078,10 +1060,7 @@ is_cursor_in_display(void)
 }
 
 void
-redraw_resized(window, Info, AnchorTop)
-	Window	*window;
-	ShrinkInfo Info;
-	int	AnchorTop;
+redraw_resized(Window *window, ShrinkInfo Info, int AnchorTop)
 {
 	if (!AnchorTop)
 	{
@@ -1109,8 +1088,7 @@ redraw_resized(window, Info, AnchorTop)
  * to redraw too much.
  */
 ShrinkInfo
-resize_display(window)
-	Window	*window;
+resize_display(Window *window)
 {
 	int	cnt,
 		i;
@@ -1256,8 +1234,7 @@ recalculate_windows(void)
  * current window if null is given.  
  */
 void
-clear_window(window)
-	Window	*window;
+clear_window(Window *window)
 {
 	int	i,
 		cnt;
@@ -1302,10 +1279,7 @@ clear_all_windows(int unhold)
  * be redrawn.
  */
 void
-redraw_window(window, just_one, backscroll)
-	Window	*window;
-	int	just_one;
-	int	backscroll;
+redraw_window(Window *window, int just_one, int backscroll)
 {
 	Display *tmp;
 	int	i;
@@ -1926,9 +1900,7 @@ split_up_line(char *str)
  * functions need to be able to figure out how to split things up too.
  */
 static	void
-add_to_window(window, str)
-	Window	*window;
-	char	*str;
+add_to_window(Window *window, char *str)
 {
 	int flag;
 
@@ -1984,8 +1956,7 @@ int in_redirect;
  * should be sent to, etc 
  */
 Window *
-add_to_screen(incoming)
-	char	*incoming;
+add_to_screen(char *incoming)
 {
 	int	flag;
 	Window	*tmp, *w = NULL;
@@ -2006,7 +1977,7 @@ add_to_screen(incoming)
             if (DisplaymIRC) ConvertmIRC(incoming, tmpbuf1);
             else strmcpy(tmpbuf1, incoming, sizeof(tmpbuf1));
             FixColorAnsi(tmpbuf1);
-            strmcat(tmpbuf1, Colors[COLOFF], sizeof(tmpbuf1));
+            strmcat(tmpbuf1, Colors[COLOFF], sizeof(tmpbuf1) - 1);
             incoming = tmpbuf1;
         }
 #endif
@@ -2229,7 +2200,7 @@ update_all_windows(void)
  * routine means no particular window (stuff goes to CRAP) 
  */
 static	u_int
-create_refnum()
+create_refnum(void)
 {
 	unsigned int	new_refnum = 1;
 	Window	*tmp;
@@ -2263,7 +2234,7 @@ create_refnum()
  * current window 
  */
 Window	*
-new_window()
+new_window(void)
 {
 	Window	*new;
 	static	int	no_screens = 1;
@@ -2357,7 +2328,7 @@ close_all_screen(void)
 
 #ifdef WINDOW_CREATE
 Window	*
-create_additional_screen()
+create_additional_screen(void)
 {
 	Window	*win;
 	Screen	*oldscreen;
@@ -2692,8 +2663,7 @@ create_additional_screen()
  * in this file to do the actual splitting of each individiual line.
  */
 static	char	*
-next_line_back(window)
-	Window	*window;
+next_line_back(Window *window)
 {
 	static	int	row;
 	static	Lastlog	*LogLine;
@@ -2758,8 +2728,7 @@ next_line_back(window)
  * how many lastlog lines in this window?
  */
 static int
-lastlog_lines(window)
-	Window *window;
+lastlog_lines(Window *window)
 {
 	Display	*Disp;
 	int num_lines = 0, i;
@@ -2801,10 +2770,7 @@ lastlog_lines(window)
  * in window "window", display the lastlog lines from "start" to "end".
  */
 static	void
-display_lastlog_lines(start, end, window)
-	int	start,
-		end;
-	Window	*window;
+display_lastlog_lines(int start, int end, Window *window)
 {
 	Display	*Disp;
 	char	*Line;
@@ -3002,9 +2968,7 @@ scrollback_forwards_lines(int ScrollDist)
  * these are called when the respective key are pressed.
  */
 void
-scrollback_forwards(key, ptr)
- 	u_int	key;
-	char *	ptr;
+scrollback_forwards(u_int key, char *ptr)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*scrollback_forwards_lines(curr_scr_win->display_size/2);*/
@@ -3013,9 +2977,7 @@ scrollback_forwards(key, ptr)
 }
 
 void
-scrollback_backwards(key, ptr)
- 	u_int	key;
-	char *	ptr;
+scrollback_backwards(u_int key, char *ptr)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*scrollback_backwards_lines(curr_scr_win->display_size/2);*/
@@ -3028,9 +2990,7 @@ scrollback_backwards(key, ptr)
  * to the end of the scrollback buffer.
  */
 void
-scrollback_end(key, ptr)
- 	u_int	key;
-	char *	ptr;
+scrollback_end(u_int key, char *ptr)
 {
 	Window	*window;
 
@@ -3064,9 +3024,7 @@ scrollback_end(key, ptr)
  * the scrollback buffer.
  */
 void
-scrollback_start(key, ptr)
- 	u_int	key;
-	char *	ptr;
+scrollback_start(u_int key, char *ptr)
 {
 	Window	*window;
 /**************************** PATCHED by Flier ******************************/
@@ -3106,8 +3064,7 @@ scrollback_start(key, ptr)
 
 #ifdef WINDOW_CREATE
 void
-screen_wserv_message(screen)
-	Screen *screen;
+screen_wserv_message(Screen *screen)
 {
 	u_char buf[128], *rs, *cs, *comma;
 	int old_timeout, li, co;

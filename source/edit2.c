@@ -239,7 +239,7 @@ void LameKick(char *command, char *args, char *subargs)
                     count=0;
                 }
                 count++;
-                strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+                strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
             }
             if (count) send_to_server("%s",tmpbuf1);
             say("Sent the server all the lamer kicks, sit back and watch !");
@@ -308,7 +308,7 @@ void ChanWallOp(char *command, char *args, char *subargs)
             if ((tmp = find_in_hash(chan, word))) {
                 snprintf(tmpnick, sizeof(tmpnick), " %s ", tmp->nick);
                 if (strstr(excludelist, tmpnick)) continue;
-                strmcat(excludelist, tmpnick, sizeof(excludelist));
+                strmcat(excludelist, tmpnick, sizeof(excludelist) - 1);
                 if (allexclist) malloc_strcat(&allexclist, " ");
                 malloc_strcat(&allexclist, tmp->nick);
             }
@@ -318,7 +318,7 @@ void ChanWallOp(char *command, char *args, char *subargs)
             if ((tmp = find_in_hash(chan, word))) {
                 snprintf(tmpnick, sizeof(tmpnick), " %s ", tmp->nick);
                 if (strstr(includelist, tmpnick)) continue;
-                strmcat(includelist, tmpnick, sizeof(includelist));
+                strmcat(includelist, tmpnick, sizeof(includelist) - 1);
                 includecount++;
                 if (allinclist) malloc_strcat(&allinclist, " ");
                 malloc_strcat(&allinclist, tmp->nick);
@@ -340,7 +340,7 @@ void ChanWallOp(char *command, char *args, char *subargs)
             snprintf(tmpnick, sizeof(tmpnick), " %s ", tmp->nick);
             /* skip people in exclude list */
             if (strstr(excludelist, tmpnick)) continue;
-            strmcat(fulllist, tmpnick, sizeof(fulllist));
+            strmcat(fulllist, tmpnick, sizeof(fulllist) - 1);
             opscount++;
         }
     }
@@ -352,14 +352,14 @@ void ChanWallOp(char *command, char *args, char *subargs)
             snprintf(tmpnick, sizeof(tmpnick), " %s ", ptr);
             /* skip duplicates */
             if (strstr(fulllist, tmpnick)) continue;
-            strmcat(fulllist, tmpnick, sizeof(fulllist));
+            strmcat(fulllist, tmpnick, sizeof(fulllist) - 1);
         }
     }
     fulllistptr = fulllist;
     for (ptr = new_next_arg(fulllistptr, &fulllistptr); ptr;
          ptr = new_next_arg(fulllistptr, &fulllistptr)) {
-        if (*currentlist) strmcat(currentlist, ",", sizeof(currentlist));
-        strmcat(currentlist, ptr, sizeof(currentlist));
+        if (*currentlist) strmcat(currentlist, ",", sizeof(currentlist) - 1);
+        strmcat(currentlist, ptr, sizeof(currentlist) - 1);
         totalcount++;
         if (totalcount >= maxnicks) {
             snprintf(buffer, sizeof(buffer), "[S-WallOp/%s] %s", chan->channel, args);
@@ -623,14 +623,14 @@ void DoDops(char *chops, char *channel, int type)
     snprintf(tmpbuf2, sizeof(tmpbuf2), "MODE %s %c", channel, sign);
     for (tmp = new_next_arg(chops, &chops); tmp; tmp = new_next_arg(chops, &chops)) {
         count++;
-        strmcat(tmpbuf2, modetype, sizeof(tmpbuf2));
-	strmcat(tmpbuf3, " ", sizeof(tmpbuf3));
-        strmcat(tmpbuf3, tmp, sizeof(tmpbuf3));
+        strmcat(tmpbuf2, modetype, sizeof(tmpbuf2) - 1);
+	strmcat(tmpbuf3, " ", sizeof(tmpbuf3) - 1);
+        strmcat(tmpbuf3, tmp, sizeof(tmpbuf3) - 1);
         send = 1;
         if (count == max) {
-            strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1));
-            strmcat(tmpbuf1, tmpbuf3, sizeof(tmpbuf1));
-            strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1));
+            strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1, tmpbuf3, sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1) - 1);
             snprintf(tmpbuf2, sizeof(tmpbuf2), "MODE %s %c", channel, sign);
             *tmpbuf3 = '\0';
             count = 0;
@@ -644,9 +644,9 @@ void DoDops(char *chops, char *channel, int type)
         }
     }
     if (count) {
-        strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1));
-        strmcat(tmpbuf1, tmpbuf3, sizeof(tmpbuf1));
-        strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1));
+        strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1) - 1);
+        strmcat(tmpbuf1, tmpbuf3, sizeof(tmpbuf1) - 1);
+        strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1) - 1);
         send = 1;
     }
     if (send) send_to_server("%s", tmpbuf1);
@@ -810,13 +810,7 @@ void BanType(char *command, char *args, char *subargs)
 }
 
 /* Bans nick on specified channel */
-void BanIt(channel, nick, userhost, deop, chan, timer)
-char *channel;
-char *nick;
-char *userhost;
-int  deop;
-ChannelList *chan;
-int  timer;
+void BanIt(char *channel, char *nick, char *userhost, int deop, ChannelList *chan, int timer)
 {
     ChannelList *tmpchan;
     char tmpbuf[mybufsize / 4];
@@ -878,10 +872,7 @@ void Ban(char *command, char *args, char *subargs)
 }
 
 /* Bans user if he/she is not on joinlist */
-void BanNew(wistuff, tmpnick, text)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *text;
+void BanNew(WhoisStuff *wistuff, char *tmpnick, char *text)
 {
     char tmpbuf[mybufsize/4];
 
@@ -993,10 +984,7 @@ void BanKick(char *command, char *args, char *subargs)
 }
 
 /* Bans & kicks user if he/she is not on joinlist */
-void BanKickNew(wistuff, tmpnick, text)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *text;
+void BanKickNew(WhoisStuff *wistuff, char *tmpnick, char *text)
 {
     char *command;
     char *channel;
@@ -1017,7 +1005,7 @@ char *text;
     BanIt(channel,wistuff->nick,tmpbuf1,0,NULL,0);
 #ifdef EXTRAS
     if (index(command,'I')) {
-        strmcat(tmpbuf1," ALL",sizeof(tmpbuf1));
+        strmcat(tmpbuf1," ALL",sizeof(tmpbuf1) - 1);
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%d",IgnoreTime);
         ignore(NULL,tmpbuf1,tmpbuf2);
         snprintf(tmpbuf1,sizeof(tmpbuf1),"-INV %d IGNORE %s@%s NONE",IgnoreTime,wistuff->user,wistuff->host);
@@ -1067,8 +1055,8 @@ void Op(char *command, char *args, char *subargs)
                 *tmpbuf = '\0';
                 while ((tmpnick = new_next_arg(args, &args))) {
                     if ((tmp = find_in_hash(chan, tmpnick))) {
-                        strmcat(tmpbuf, " ", sizeof(tmpbuf));
-                        strmcat(tmpbuf, tmpnick, sizeof(tmpbuf));
+                        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
+                        strmcat(tmpbuf, tmpnick, sizeof(tmpbuf) - 1);
                         count++;
                     }
                     else say("Can't find %s on %s", tmpnick, channel);
@@ -1146,10 +1134,10 @@ void Leave(char *command, char *args, char *subargs)
 	strmcpy(tmpbuf, tmpchannel, sizeof(tmpbuf));
 	p = strtok(tmpbuf, ",");
 	while (p) {
-	    if (!is_channel(p)) strmcat(output, "#", sizeof(output));
-	    strmcat(output, p, sizeof(output));
+	    if (!is_channel(p)) strmcat(output, "#", sizeof(output) - 1);
+	    strmcat(output, p, sizeof(output) - 1);
 	    p = strtok(NULL, ",");
-	    if (p) strmcat(output, ",", sizeof(output));
+	    if (p) strmcat(output, ",", sizeof(output) - 1);
 	}
 	tmpchannel = output;
     }
@@ -1174,10 +1162,10 @@ void ModeClear(char *command, char *args, char *subargs)
         if (HAS_OPS(chan->status)) {
             snprintf(tmpbuf,sizeof(tmpbuf),"MODE %s -ntislmp",channel);
 	    if (get_server_version(from_server)==Server2_12)
-		strmcat(tmpbuf,"a",sizeof(tmpbuf));
+		strmcat(tmpbuf,"a",sizeof(tmpbuf) - 1);
             if ((chan->mode)&MODE_KEY && chan->key) {
-                strmcat(tmpbuf,"k ",sizeof(tmpbuf));
-                strmcat(tmpbuf,chan->key,sizeof(tmpbuf));
+                strmcat(tmpbuf,"k ",sizeof(tmpbuf) - 1);
+                strmcat(tmpbuf,chan->key,sizeof(tmpbuf) - 1);
             }
             send_to_server("%s",tmpbuf);
         }
@@ -1554,7 +1542,7 @@ void ListFriendsPage(char *line)
             else
                 snprintf(tmpbuf1,sizeof(tmpbuf1),"%s%s%s",
                         CmdsColors[COLSETTING].color4,tmpfriendlist->userhost,Colors[COLOFF]);
-            for (;i<38;i++) strmcat(tmpbuf1," ",sizeof(tmpbuf1));
+            for (;i<38;i++) strmcat(tmpbuf1," ",sizeof(tmpbuf1) - 1);
             snprintf(tmpbuf3,sizeof(tmpbuf3),"#%-3d %s %s %s",tmpfriendlist->number,tmpbuf1,tmpbuf2,
                     tmpfriendlist->passwd?"Y":"N");
             say("%s %s%s%s",tmpbuf3,
@@ -1789,8 +1777,8 @@ void Cycle(char *command, char *args, char *subargs)
     if ((chan = lookup_channel(tmpchannel, from_server, 0))) {
         if (tmpchannel != tmpbuf) strmcpy(tmpbuf, tmpchannel, sizeof(tmpbuf));
         if (chan->key) {
-            strmcat(tmpbuf, " :", sizeof(tmpbuf));
-            strmcat(tmpbuf, chan->key, sizeof(tmpbuf));
+            strmcat(tmpbuf, " :", sizeof(tmpbuf) - 1);
+            strmcat(tmpbuf, chan->key, sizeof(tmpbuf) - 1);
         }
         send_to_server("PART %s", tmpbuf);
         e_channel("JOIN", tmpbuf, tmpbuf);
@@ -1869,15 +1857,15 @@ void ScrollZSave(char *command, char *args, char *subargs)
     nlistcount=0;
     *tmpbuf1='\0';
     for (notify=notify_list;notify;notify=notify->next) {
-        if (*tmpbuf1) strmcat(tmpbuf1,"  ",sizeof(tmpbuf1));
-        strmcat(tmpbuf1,notify->nick,sizeof(tmpbuf1));
+        if (*tmpbuf1) strmcat(tmpbuf1,"  ",sizeof(tmpbuf1) - 1);
+        strmcat(tmpbuf1,notify->nick,sizeof(tmpbuf1) - 1);
         if (notify->mask) {
-            strmcat(tmpbuf1,"!",sizeof(tmpbuf1));
-            strmcat(tmpbuf1,notify->mask,sizeof(tmpbuf1));
+            strmcat(tmpbuf1,"!",sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1,notify->mask,sizeof(tmpbuf1) - 1);
         }
         if (notify->group) {
-            strmcat(tmpbuf1,":",sizeof(tmpbuf1));
-            strmcat(tmpbuf1,notify->group,sizeof(tmpbuf1));
+            strmcat(tmpbuf1,":",sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1,notify->group,sizeof(tmpbuf1) - 1);
         }
         nlistcount++;
         if ((nlistcount%3)==0) {
@@ -2241,11 +2229,7 @@ struct autobankicks *CheckABKs(char *userhost, char *channel)
 }
 
 /* Finds nick on given channel and server or just server if no channel */
-NickList *CheckJoiners(nick,channel,server,tmpchan)
-char *nick;
-char *channel;
-int  server;
-ChannelList *tmpchan;
+NickList *CheckJoiners(char *nick, char *channel, int server, ChannelList *tmpchan)
 {
     NickList *tmp=NULL;
     register ChannelList *chan;
@@ -2334,10 +2318,7 @@ void AddFriend(char *command, char *args, char *subargs)
 }
 
 /* Adds friend to your friends list if he/she is not on joinlist */
-void AddFriendNew(wistuff, tmpnick, text)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *text;
+void AddFriendNew(WhoisStuff *wistuff, char *tmpnick, char *text)
 {
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
@@ -2604,10 +2585,7 @@ void AddAutoBanKick(char *command, char *args, char *subargs)
 }
 
 /* This adds him/her on auto (ban) kick list if he/she is not on your joinlist */
-void AddBKNew(wistuff, tmpnick, text)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *text;
+void AddBKNew(WhoisStuff *wistuff, char *tmpnick, char *text)
 {
     char *tmpshit;
     char *username;
@@ -2790,9 +2768,7 @@ void RemoveFriend(char *command, char *args, char *subargs)
 }
 
 /* Removes friend from your friends list if he/she is not on joinlist */
-void RemoveFriendNew(wistuff, tmpnick)
-WhoisStuff *wistuff;
-char *tmpnick;
+void RemoveFriendNew(WhoisStuff *wistuff, char *tmpnick)
 {
     char tmpbuf[mybufsize/4];
 
@@ -2908,9 +2884,7 @@ void RemoveAutoBanKick(char *command, char *args, char *subargs)
 }
 
 /* Removes user from your auto (ban) kick list if he/she is not on joinlist */
-void RemoveAutoBanKickNew(wistuff, tmpnick)
-WhoisStuff *wistuff;
-char *tmpnick;
+void RemoveAutoBanKickNew(WhoisStuff *wistuff, char *tmpnick)
 {
     char tmpbuf[mybufsize/4];
 
@@ -3028,10 +3002,7 @@ void Unban(char *command, char *args, char *subargs)
 }
 
 /* Unbans user who's not on your join list */
-void UnbanNew(wistuff,tmpnick,channel)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *channel;
+void UnbanNew(WhoisStuff *wistuff, char *tmpnick, char *channel)
 {
     char tmpbuf[mybufsize/4];
 
@@ -3183,10 +3154,7 @@ void Ignore(char *command, char *args, char *subargs)
 }
 
 /* Ignores user who's not on your join list */
-void IgnoreNew(wistuff,tmpnick,igtype)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *igtype;
+void IgnoreNew(WhoisStuff *wistuff, char *tmpnick, char *igtype)
 {
     char *tmpstr;
     char tmpbuf1[mybufsize/4];
@@ -3408,12 +3376,7 @@ void SetBackDelete(char *stuff, char *line)
 }
 
 /* Handles WHO reply */
-void OnWho(nick,user,host,channel,stat)
-char *nick;
-char *user;
-char *host;
-char *channel;
-char *stat;
+void OnWho(char *nick, char *user, char *host, char *channel, char *stat)
 {
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
@@ -3473,9 +3436,7 @@ char *stat;
 }
 
 /* Compare function for list.c */
-int AddLast(element,toadd)
-List *element;
-List *toadd;
+int AddLast(List *element, List *toadd)
 {
     return(0);
 }
@@ -3823,7 +3784,7 @@ void WhoLeft(char *command, char *args, char *subargs)
 #endif
         len = current_screen->co - ctlen - 29 - strlen(server) - strlen(tmpstr) - strlen(tmpbuf3);
         *tmpbuf3 = '\0';
-        for (i = 0; len > 0 && i < len; i++) strmcat(tmpbuf3, " ", sizeof(tmpbuf3));
+        for (i = 0; len > 0 && i < len; i++) strmcat(tmpbuf3, " ", sizeof(tmpbuf3) - 1);
 #ifdef WANTANSI
         say("%sChannel%s : %sNicks%s %s%s %s",
             CmdsColors[COLNETSPLIT].color4, Colors[COLOFF],
@@ -4117,7 +4078,7 @@ void NewHost(char *command, char *args, char *subargs)
             tmplist = listnew;
             listnew = listnew->next;
             snprintf(tmpbuf, sizeof(tmpbuf), "%2d) %-33s", i, tmplist->servers);
-            strmcat(putbuf, tmpbuf, sizeof(putbuf));
+            strmcat(putbuf, tmpbuf, sizeof(putbuf) - 1);
             count++;
             if (count == 2 || strlen(tmplist->servers) > 35) {
                 if (!newhname) say("%s", putbuf);

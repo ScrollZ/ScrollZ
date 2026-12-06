@@ -295,9 +295,7 @@ do_stack_set(int type, char *args)
  * has be extracted from the current aliases, and removed from that
  * list.
  */
-static	AliasStack* alias_get(args, which)
-	char	*args;
-	int	which;
+static	AliasStack* alias_get(char *args, int which)
 {
 	return (AliasStack *) 0;
 }
@@ -307,9 +305,7 @@ static	AliasStack* alias_get(args, which)
  * most recent alias for `args' in the stack.
  */
 static	AliasStack*
-alias_stack_find(args, which)
-	char	*args;
-	int	which;
+alias_stack_find(char *args, int which)
 {
 	return (AliasStack *) 0;
 }
@@ -318,9 +314,7 @@ alias_stack_find(args, which)
  * alias_stack_add: this adds `aptr' to the alias/assign stack.
  */
 static	void
-alias_stack_add(aptr, which)
-	AliasStack *aptr;
-	int which;
+alias_stack_add(AliasStack *aptr, int which)
 {
 	return;
 }

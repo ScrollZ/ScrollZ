@@ -328,6 +328,7 @@
 #define DEFAULT_STATUS_MODE "%y6(%y5+%y4%+%y6)"
 #define DEFAULT_STATUS_QUERY "%y6(%y7Q:%y5%Q%y6)"
 #define DEFAULT_STATUS_SCROLLED " [..scr..]"
+#undef DEFAULT_STATUS_SCROLLED_LINES
 #define DEFAULT_STATUS_SCROLLED_LINES " (%y2%s%y6)"
 #define DEFAULT_STATUS_UMODE "%y6(%y5+%y4%#%y6)"
 #define DEFAULT_STATUS_UPTIME "%y6|%y7Up:%y5 %dd %hh %mm%y6|"

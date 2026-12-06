@@ -284,9 +284,7 @@ term_set_fp(FILE *fp)
 
 /**************************** PATCHED by Flier ******************************/
 /* tputs_s: uses putchar_x to print text */
-int tputs_s(str, len)
-char *str;
-size_t len;
+int tputs_s(char *str, size_t len)
 {
     size_t i;
 
@@ -303,8 +301,7 @@ size_t len;
 
 /* putchar_x: the putchar function used by tputs */
 TPUTSRETVAL
-putchar_x(c)
-	TPUTSARGVAL	c;
+putchar_x(TPUTSARGVAL c)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*fputc(c, term_fp);*/
@@ -379,7 +376,7 @@ term_reset(void)
  * after a SIGSTOP.  Somewhere, this must be used in a signal() call 
  */
 RETSIGTYPE
-term_cont()
+term_cont(void)
 {
 /**************************** PATCHED by Flier ******************************/
 #ifndef SZNCURSES
@@ -423,9 +420,7 @@ term_cont()
  * term_pause: sets terminal back to pre-program days, then SIGSTOPs itself. 
  */
 void
-term_pause(key, ptr)
- 	u_int	key;
-	char *	ptr;
+term_pause(u_int key, char *ptr)
 {
 #if !defined(SIGSTOP) || !defined(SIGTSTP) || defined(_RT) || defined(ESIX)
 	say("The STOP_IRC function does not work on this system type.");
@@ -815,9 +810,9 @@ static	int
 /**************************** PATCHED by Flier ******************************/
 /*term_CE_clear_to_eol()*/
 #ifdef SZNCURSES
-term_curs_clear_to_eol()
+term_curs_clear_to_eol(void)
 #else
-term_CE_clear_to_eol()
+term_CE_clear_to_eol(void)
 #endif
 /****************************************************************************/
 {
@@ -856,14 +851,11 @@ static	int
 /**************************** PATCHED by Flier ******************************/
 /*term_CS_scroll(line1, line2, n)*/
 #ifdef SZNCURSES
-term_curs_scroll(line1,line2,n)
+term_curs_scroll(int line1, int line2, int n)
 #else
-term_CS_scroll(line1, line2, n)
+term_CS_scroll(int line1, int line2, int n)
 #endif
 /****************************************************************************/
-	int	line1,
-		line2,
-		n;
 {
 /**************************** PATCHED by Flier ******************************/
 #ifdef SZNCURSES
@@ -981,11 +973,9 @@ static	int
 /*term_IC_insert(c)
  	u_int	c;*/
 #ifdef SZNCURSES
-term_curs_insert(c)
-char c;
+term_curs_insert(char c)
 #else  /* SZNCURSES */
-term_IC_insert(c)
-u_int c;
+term_IC_insert(u_int c)
 #endif /* SZNCURSES */
 /****************************************************************************/
 {
@@ -1015,8 +1005,7 @@ u_int c;
 #ifndef SZNCURSES
 /****************************************************************************/
 static	int
-term_IMEI_insert(c)
- 	u_int	c;
+term_IMEI_insert(u_int c)
 {
 	tputs_x(IM);
 	putchar_x(c);
@@ -1035,9 +1024,9 @@ static	int
 /**************************** PATCHED by Flier ******************************/
 /*term_DC_delete()*/
 #ifdef SZNCURSES
-term_curs_delete()
+term_curs_delete(void)
 #else
-term_DC_delete()
+term_DC_delete(void)
 #endif /* SZNCURSES */
 /****************************************************************************/
 {
@@ -1058,9 +1047,9 @@ static	int
 /**************************** PATCHED by Flier ******************************/
 /*term_ND_cursor_right()*/
 #ifdef SZNCURSES
-term_curs_cursor_right()
+term_curs_cursor_right(void)
 #else
-term_ND_cursor_right()
+term_ND_cursor_right(void)
 #endif /* SZNCURSES */
 /****************************************************************************/
 {
@@ -1083,9 +1072,9 @@ static	int
 /**************************** PATCHED by Flier ******************************/
 /*term_LE_cursor_left()*/
 #ifdef SZNCURSES
-term_curs_cursor_left()
+term_curs_cursor_left(void)
 #else
-term_LE_cursor_left()
+term_LE_cursor_left(void)
 #endif /* SZNCURSES */
 /****************************************************************************/
 {

@@ -360,13 +360,13 @@ void NHProtToggle(char *command, char *args, char *subargs)
 #endif
         switch (NHDisp) {
             case 0:
-                strmcat(tmpbuf3,"QUIET",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"QUIET",sizeof(tmpbuf3) - 1);
                 break;
             case 1:
-                strmcat(tmpbuf3,"MEDIUM",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"MEDIUM",sizeof(tmpbuf3) - 1);
                 break;
             case 2:
-                strmcat(tmpbuf3,"FULL",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"FULL",sizeof(tmpbuf3) - 1);
                 break;
         }
         PrintSetting(tmpbuf1,tmpbuf2,", display is",tmpbuf3);
@@ -377,13 +377,13 @@ void NHProtToggle(char *command, char *args, char *subargs)
 #endif
         switch (NHDisp) {
             case 0:
-                strmcat(tmpbuf3,"QUIET",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"QUIET",sizeof(tmpbuf3) - 1);
                 break;
             case 1:
-                strmcat(tmpbuf3,"MEDIUM",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"MEDIUM",sizeof(tmpbuf3) - 1);
                 break;
             case 2:
-                strmcat(tmpbuf3,"FULL",sizeof(tmpbuf3));
+                strmcat(tmpbuf3,"FULL",sizeof(tmpbuf3) - 1);
                 break;
         }
         PrintSetting(tmpbuf1,"OFF",", display is",tmpbuf3);
@@ -458,7 +458,7 @@ void Ls(char *command, char *args, char *subargs)
     char tmpbuf[mybufsize/2+1];
 
     strcpy(tmpbuf,"ls ");
-    if (args && *args) strmcat(tmpbuf,args,mybufsize/2);
+    if (args && *args) strmcat(tmpbuf,args,sizeof(tmpbuf) - 1);
     execcmd(NULL,tmpbuf,NULL);
 }
 #endif
@@ -524,9 +524,7 @@ void Finger(char *command, char *args, char *subargs)
 }
 
 /* Launches finger on nick if he/she is not on your joinlist */
-void FingerNew(wistuff, tmpnick)
-WhoisStuff *wistuff;
-char *tmpnick;
+void FingerNew(WhoisStuff *wistuff, char *tmpnick)
 {
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
@@ -652,7 +650,7 @@ void Settings(char *command, char *args, char *subargs)
     say("%s%s%s",tmpbuf1,tmpbuf2,tmpbuf3);
     snprintf(tmpbuf1,sizeof(tmpbuf1),"Ignore time      : %s%-3d%ss   ",
             CmdsColors[COLSETTING].color2,IgnoreTime,Colors[COLOFF]);
-    strmcat(tmpbuf1,"| Fake modes disp   : ",sizeof(tmpbuf1));
+    strmcat(tmpbuf1,"| Fake modes disp   : ",sizeof(tmpbuf1) - 1);
     if (ShowFakes) 
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
                 Colors[COLOFF],CmdsColors[COLSETTING].color5,
@@ -661,13 +659,13 @@ void Settings(char *command, char *args, char *subargs)
     say("%s%s",tmpbuf1,tmpbuf2);
     snprintf(tmpbuf1,sizeof(tmpbuf1),"Ban time         : %s%-3d%ss   ",
             CmdsColors[COLSETTING].color2,BanTime,Colors[COLOFF]);
-    strmcat(tmpbuf1,"|",sizeof(tmpbuf1));
+    strmcat(tmpbuf1,"|",sizeof(tmpbuf1) - 1);
     say("%s",tmpbuf1);
     strmcpy(tmpbuf1,"Server notices   : ",sizeof(tmpbuf1));
     if (ServerNotice) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,
                               Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Notify on away    : ");
     if (ShowAway) 
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
@@ -681,7 +679,7 @@ void Settings(char *command, char *args, char *subargs)
     else if (CTCPCloaking==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sHIDE%s   ",CmdsColors[COLSETTING].color2,
                                       Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Kick ops          : ");
     if (KickOps)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
@@ -692,7 +690,7 @@ void Settings(char *command, char *args, char *subargs)
     strmcpy(tmpbuf1,"Ext msgs display : ",sizeof(tmpbuf1));
     if (ExtMes) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Kick on flood     : ");
     if (KickOnFlood) 
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
@@ -703,7 +701,7 @@ void Settings(char *command, char *args, char *subargs)
     strmcpy(tmpbuf1,"Show nick on pub : ",sizeof(tmpbuf1));
     if (ShowNick) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf2,"| Kick on ban       : ",sizeof(tmpbuf2));
+    strmcat(tmpbuf2,"| Kick on ban       : ",sizeof(tmpbuf2) - 1);
     if (KickOnBan)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
                 Colors[COLOFF],CmdsColors[COLSETTING].color5,
@@ -715,7 +713,7 @@ void Settings(char *command, char *args, char *subargs)
     else if (URLCatch==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sAUTO%s   ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else if (URLCatch) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf2,"| Bitch mode        : ",sizeof(tmpbuf2));
+    strmcat(tmpbuf2,"| Bitch mode        : ",sizeof(tmpbuf2) - 1);
     if (Bitch)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s for %s%s%s",CmdsColors[COLSETTING].color2,
                 Colors[COLOFF],CmdsColors[COLSETTING].color5,
@@ -726,7 +724,7 @@ void Settings(char *command, char *args, char *subargs)
     if (get_int_var(AUTO_RECONNECT_VAR))
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf2,"| Extended publics  : ",sizeof(tmpbuf2));
+    strmcat(tmpbuf2,"| Extended publics  : ",sizeof(tmpbuf2) - 1);
     if (ExtPub)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf3,sizeof(tmpbuf3),"%sOFF%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
@@ -737,7 +735,7 @@ void Settings(char *command, char *args, char *subargs)
     if (AutoGet==1) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sON%s     ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else if (AutoGet==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%sALWAYS%s ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s    ",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Cdcc security     : ");
     if (Security) snprintf(tmpbuf3,sizeof(tmpbuf3),"%sON%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     else snprintf(tmpbuf3,sizeof(tmpbuf3),"%sOFF%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
@@ -792,7 +790,7 @@ void Settings(char *command, char *args, char *subargs)
                 CmdsColors[COLSETTING].color2,DeopSensor,Colors[COLOFF]);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%s%2d%ss",CmdsColors[COLSETTING].color2,
                 MDopTimer,Colors[COLOFF]);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -804,7 +802,7 @@ void Settings(char *command, char *args, char *subargs)
                 CmdsColors[COLSETTING].color2,KickSensor,Colors[COLOFF]);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%s%2d%ss",CmdsColors[COLSETTING].color2,
                 KickTimer,Colors[COLOFF]);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -816,7 +814,7 @@ void Settings(char *command, char *args, char *subargs)
                 CmdsColors[COLSETTING].color2,NickSensor,Colors[COLOFF]);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%s%2d%ss",CmdsColors[COLSETTING].color2,
                 NickTimer,Colors[COLOFF]);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%sOFF%s",CmdsColors[COLSETTING].color2,Colors[COLOFF]);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -889,7 +887,7 @@ void Settings(char *command, char *args, char *subargs)
     else snprintf(tmpbuf3,sizeof(tmpbuf3),"%cOFF%c",bold,bold);
     say("%s%s%s",tmpbuf1,tmpbuf2,tmpbuf3);
     snprintf(tmpbuf1,sizeof(tmpbuf1),"Ignore time      : %c%-3d%cs   ",bold,IgnoreTime,bold);
-    strmcat(tmpbuf1,"| Fake modes disp   : ",sizeof(tmpbuf1));
+    strmcat(tmpbuf1,"| Fake modes disp   : ",sizeof(tmpbuf1) - 1);
     if (ShowFakes) 
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c for %c%s%c",bold,bold,bold,ShowFakesChannels,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c",bold,bold);
@@ -899,7 +897,7 @@ void Settings(char *command, char *args, char *subargs)
     strmcpy(tmpbuf1,"Server notices   : ",sizeof(tmpbuf1));
     if (ServerNotice) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Notify on away    : ");
     if (ShowAway) 
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c for %c%s%c",bold,bold,bold,ShowAwayChannels,bold);
@@ -909,7 +907,7 @@ void Settings(char *command, char *args, char *subargs)
     if (CTCPCloaking==1) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else if (CTCPCloaking==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cHIDE%c   ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Kick ops          : ");
     if (KickOps)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c for %c%s%c",bold,bold,bold,KickOpsChannels,
@@ -919,7 +917,7 @@ void Settings(char *command, char *args, char *subargs)
     strmcpy(tmpbuf1,"Ext msgs display : ",sizeof(tmpbuf1));
     if (ExtMes) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Kick on flood     : ");
     if (KickOnFlood) 
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c for %c%s%c",bold,bold,bold,KickOnFloodChannels,
@@ -929,7 +927,7 @@ void Settings(char *command, char *args, char *subargs)
     strmcpy(tmpbuf1,"Show nick on pub : ",sizeof(tmpbuf1));
     if (ShowNick) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Kick on ban       : ");
     if (KickOnBan)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c for %c%s%c",bold,bold,bold,KickOnBanChannels,
@@ -940,7 +938,7 @@ void Settings(char *command, char *args, char *subargs)
     if (URLCatch==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cAUTO%c   ",bold,bold);
     else if (URLCatch) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf2,"| Bitch mode        : ",sizeof(tmpbuf2));
+    strmcat(tmpbuf2,"| Bitch mode        : ",sizeof(tmpbuf2) - 1);
     if (Bitch)
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c for %c%s%c",bold,bold,bold,BitchChannels,
                 bold);
@@ -950,7 +948,7 @@ void Settings(char *command, char *args, char *subargs)
     if (get_int_var(AUTO_RECONNECT_VAR))
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf2,"| Extended publics  : ",sizeof(tmpbuf2));
+    strmcat(tmpbuf2,"| Extended publics  : ",sizeof(tmpbuf2) - 1);
     if (ExtPub) snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c     ",bold,bold);
     else snprintf(tmpbuf3,sizeof(tmpbuf3),"%cOFF%c    ",bold,bold);
     say("%s%s%s",tmpbuf1,tmpbuf2,tmpbuf3);
@@ -960,7 +958,7 @@ void Settings(char *command, char *args, char *subargs)
     if (AutoGet==1) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c     ",bold,bold);
     else if (AutoGet==2) snprintf(tmpbuf2,sizeof(tmpbuf2),"%cALWAYS%c ",bold,bold);
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c    ",bold,bold);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     snprintf(tmpbuf2,sizeof(tmpbuf2),"| Cdcc security     : ");
     if (Security) snprintf(tmpbuf3,sizeof(tmpbuf3),"%cON%c",bold,bold);
     else snprintf(tmpbuf3,sizeof(tmpbuf3),"%cOFF%c",bold,bold);
@@ -1001,7 +999,7 @@ void Settings(char *command, char *args, char *subargs)
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c for %c%s%c, %c%d%c deops in ",bold,bold,bold,
                 MDopWatchChannels,bold,bold,DeopSensor,bold);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%c%2d%cs",bold,MDopTimer,bold);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c",bold,bold);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -1010,7 +1008,7 @@ void Settings(char *command, char *args, char *subargs)
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c for %c%s%c, %c%d%c kicks in ",bold,bold,bold,
                 KickWatchChannels,bold,bold,KickSensor,bold);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%c%2d%cs",bold,KickTimer,bold);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c",bold,bold);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -1019,7 +1017,7 @@ void Settings(char *command, char *args, char *subargs)
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%cON%c for %c%s%c, %c%d%c nicks in ",bold,bold,bold,
                 NickWatchChannels,bold,bold,NickSensor,bold);
         snprintf(tmpbuf3,sizeof(tmpbuf3),"%c%2d%cs",bold,NickTimer,bold);
-        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+        strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
     }
     else snprintf(tmpbuf2,sizeof(tmpbuf2),"%cOFF%c",bold,bold);
     say("%s%s",tmpbuf1,tmpbuf2);
@@ -1284,9 +1282,7 @@ void Net(char *command, char *args, char *subargs)
 }
 
 /* Reads one line from file */
-int readln(usfile,buffer)
-FILE *usfile;
-char *buffer;
+int readln(FILE *usfile, char *buffer)
 {
     char *ok;
 

@@ -230,8 +230,7 @@ static	int	dcc_open _((DCC_list *));
 static	char	*dcc_time _((time_t));
 
 /**************************** PATCHED by Flier ******************************/
-static int StatusDCC(Client)
-DCC_list *Client;
+static int StatusDCC(DCC_list *Client)
 {
     int  size;
     int  flags;
@@ -273,11 +272,7 @@ DCC_list *Client;
     return(change);
 }
 
-static void PrintEstablish(type,Client,remaddr,byteoffset)
-char *type;
-DCC_list *Client;
-struct sockaddr_in remaddr;
-unsigned long byteoffset;
+static void PrintEstablish(char *type, DCC_list *Client, struct sockaddr_in remaddr, unsigned long byteoffset)
 {
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
@@ -300,7 +295,7 @@ unsigned long byteoffset;
     if (byteoffset) {
         snprintf(tmpbuf2,sizeof(tmpbuf2)," at %s%ld%s bytes",
                 CmdsColors[COLDCC].color4,byteoffset,Colors[COLOFF]);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
     snprintf(tmpbuf2,sizeof(tmpbuf1),"%s %sestablished%s",
             tmpbuf1,CmdsColors[COLDCC].color4,Colors[COLOFF]);
@@ -310,7 +305,7 @@ unsigned long byteoffset;
             type,Client->user,inet_ntoa(remaddr.sin_addr),ntohs(remaddr.sin_port));
     if (byteoffset) {
         snprintf(tmpbuf2,sizeof(tmpbuf2)," at %ld bytes",byteoffset);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
     snprintf(tmpbuf2,sizeof(tmpbuf2),"%s established",tmpbuf1);
 #endif
@@ -318,9 +313,7 @@ unsigned long byteoffset;
     if (away_set || LogOn) AwaySave(tmpbuf2,SAVEDCC);
 }
 
-static void PrintComplete(type,Client)
-char *type;
-DCC_list *Client;
+static void PrintComplete(char *type, DCC_list *Client)
 {
     int  flags=(Client->flags)&DCC_TYPES;
     int  premature;
@@ -360,11 +353,11 @@ DCC_list *Client;
 #endif
     if (premature) {
         snprintf(tmpbuf2,sizeof(tmpbuf2),", %.0f bytes left",(double) Client->filesize-oldsent);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
     if (!sent) xtime=0;
     snprintf(tmpbuf2,sizeof(tmpbuf2)," [%02ld:%02ld]",xtime/60,xtime%60);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     if (CdccVerbose<2) say("%s",tmpbuf1);
     if (away_set || LogOn) AwaySave(tmpbuf1,SAVEDCC);
 }
@@ -381,35 +374,33 @@ static void PrintError(char *type, char *user, char *description, char *error)
             CmdsColors[COLDCC].color3,type,Colors[COLOFF]);
     if (!error) {
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%s ",description);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
     snprintf(tmpbuf2,sizeof(tmpbuf2),"connection %s %s%s%s lost",tmpstr,
             CmdsColors[COLDCC].color1,user,Colors[COLOFF]);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     if (error) {
         snprintf(tmpbuf2,sizeof(tmpbuf2),": %s",error);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
 #else
     snprintf(tmpbuf1,sizeof(tmpbuf1),"DCC %s ",type);
     if (!error) {
         snprintf(tmpbuf2,sizeof(tmpbuf2),"%s ",description);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
     snprintf(tmpbuf2,sizeof(tmpbuf2),"connection %s %s lost",tmpstr,user);
-    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+    strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     if (error) {
         snprintf(tmpbuf2,sizeof(tmpbuf2),": %s",error);
-        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
     }
 #endif
     if (CdccVerbose<2) say("%s",tmpbuf1);
     if (away_set || LogOn) AwaySave(tmpbuf1,SAVEDCC);
 }
 
-static void OverWrite(fullname,Client)
-char **fullname;
-DCC_list *Client;
+static void OverWrite(char **fullname, DCC_list *Client)
 {
     struct stat statbuf;
 
@@ -426,12 +417,7 @@ DCC_list *Client;
  * with the the flag described in type set.
  */
 DCC_list *
-dcc_searchlist(name, user, type, flag, othername)
-	char	*name,
-		*user;
-	int	type,
-		flag;
-	char	*othername;
+dcc_searchlist(char *name, char *user, int type, int flag, char *othername)
 {
 	DCC_list **Client, *NewClient;
 
@@ -472,8 +458,7 @@ dcc_searchlist(name, user, type, flag, othername)
 }
 
 static	void
-dcc_add_deadclient(client)
-	DCC_list *client;
+dcc_add_deadclient(DCC_list *client)
 {
 	struct deadlist *new;
 
@@ -488,8 +473,7 @@ dcc_add_deadclient(client)
  * removes it
  */
 void
-dcc_erase(Element)
-	DCC_list	*Element;
+dcc_erase(DCC_list *Element)
 {
 	DCC_list	**Client;
 
@@ -738,8 +722,7 @@ process_dcc(char *args)
 }
 
 static	int
-dcc_open(Client)
-	DCC_list	*Client;
+dcc_open(DCC_list *Client)
 {
 	char    *user,
 		*Type;
@@ -1385,8 +1368,8 @@ dcc_filesend(char *args)
                     else *FileBuf = '\0';
                 }
                 if (!(*FileBuf)) getcwd(FileBuf, sizeof(FileBuf));
-		strmcat(FileBuf, "/", sizeof(FileBuf));
-		strmcat(FileBuf, filename, sizeof(FileBuf));
+		strmcat(FileBuf, "/", sizeof(FileBuf) - 1);
+		strmcat(FileBuf, filename, sizeof(FileBuf) - 1);
 /****************************************************************************/
 	}
 	if (0 != access(FileBuf, R_OK))
@@ -1473,8 +1456,8 @@ dcc_resend(char *args)
                     else *FileBuf = '\0';
                 }
                 if (!(*FileBuf)) getcwd(FileBuf, sizeof(FileBuf));
-		strmcat(FileBuf, "/", sizeof(FileBuf));
-		strmcat(FileBuf, filename, sizeof(FileBuf));
+		strmcat(FileBuf, "/", sizeof(FileBuf) - 1);
+		strmcat(FileBuf, filename, sizeof(FileBuf) - 1);
 	}
 	if (0 != access(FileBuf, R_OK))
 	{
@@ -1872,7 +1855,7 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                 snprintf(tmpbuf2,sizeof(tmpbuf2),"%s %s%s%s",tmpbuf1,
                         CmdsColors[COLDCC].color1,user,Colors[COLOFF]);
                 ColorUserHost(FromUserHost,CmdsColors[COLDCC].color2,tmpbuf3,1);
-                strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2));
+                strmcat(tmpbuf2,tmpbuf3,sizeof(tmpbuf2) - 1);
 #else
                 snprintf(tmpbuf2,sizeof(tmpbuf2),"Unknown DCC %s (%s) received from %s (%s)",type,
                         description,user,FromUserHost);
@@ -2019,8 +2002,8 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                     snprintf(tmpbuf1,sizeof(tmpbuf1),"DCC %s (%s %ld) request received from %s (%s) [%s:%s]",
                             type,description,(long) Client->filesize,user,
                             FromUserHost,inet_ntoa(Client->remote), port);
-                    if (warning==1) strmcat(tmpbuf1,", address couldn't be figured out",sizeof(tmpbuf1));
-                    else if (warning==2) strmcat(tmpbuf1,", fake DCC handshake detected",sizeof(tmpbuf1));
+                    if (warning==1) strmcat(tmpbuf1,", address couldn't be figured out",sizeof(tmpbuf1) - 1);
+                    else if (warning==2) strmcat(tmpbuf1,", fake DCC handshake detected",sizeof(tmpbuf1) - 1);
                     AwaySave(tmpbuf1,SAVEDCC);
                 }
                 if ((AutoGet>1) || (!warning && AutoGet)) {
@@ -2072,7 +2055,7 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                 if (away_set || LogOn) {
                     snprintf(tmpbuf1,sizeof(tmpbuf1),"DCC %s (%s) request received from %s (%s)",
                             type,description,user,FromUserHost);
-                    if (warning) strmcat(tmpbuf1,", file size was zero",sizeof(tmpbuf1));
+                    if (warning) strmcat(tmpbuf1,", file size was zero",sizeof(tmpbuf1) - 1);
                     AwaySave(tmpbuf1,SAVEDCC);
                 }
                 snprintf(tmpbuf1,sizeof(tmpbuf1),"%s!%s",user,FromUserHost);
@@ -2109,8 +2092,7 @@ out:
 }
 
 static	void
-process_incoming_chat(Client)
-	DCC_list	*Client;
+process_incoming_chat(DCC_list *Client)
 {
 	struct	sockaddr_in	remaddr;
 	int	sra;
@@ -2236,8 +2218,7 @@ out:
 
 #ifndef LITE
 static	void
-process_incoming_listen(Client)
-	DCC_list	*Client;
+process_incoming_listen(DCC_list *Client)
 {
 	struct	sockaddr_in	remaddr;
 	int	sra;
@@ -2279,8 +2260,7 @@ process_incoming_listen(Client)
 }
 
 static	void
-process_incoming_raw(Client)
-	DCC_list	*Client;
+process_incoming_raw(DCC_list *Client)
 {
 	char	tmp[BIG_BUFFER_SIZE+1];
 	char	*s, *bufptr;
@@ -2414,12 +2394,9 @@ static	void
 /*process_outgoing_file(Client)
 	DCC_list	*Client;*/
 #if defined(NON_BLOCKING_CONNECTS)
-process_outgoing_file(Client,readwaiting)
-DCC_list *Client;
-int readwaiting;
+process_outgoing_file(DCC_list *Client, int readwaiting)
 #else
-process_outgoing_file(Client)
-DCC_list *Client;
+process_outgoing_file(DCC_list *Client)
 #endif
 /****************************************************************************/
 {
@@ -2601,8 +2578,7 @@ out:
 }
 
 static	void
-process_incoming_file(Client)
-	DCC_list	*Client;
+process_incoming_file(DCC_list *Client)
 {
 	char	tmp[BIG_BUFFER_SIZE+1];
 	u_32int	bytestemp;
@@ -3120,9 +3096,7 @@ unsigned char byteordertest(void)
 /****************************************************************************/
 
 static	void
-add_to_dcc_buffer(Client, buf)
-	DCC_list	*Client;
-	char	*buf;
+add_to_dcc_buffer(DCC_list *Client,  char *buf)
 {
 	if (buf && *buf)
 	{

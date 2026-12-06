@@ -239,9 +239,7 @@ setup_struct(int ServReq, int SkipSer, int SerNum, int flags)
 }
 
 static	int
-Add_Remove_Check(_Item, Name)
- 	List	*_Item;
-	char	*Name;
+Add_Remove_Check(List *_Item, char *Name)
 {
 	int	comp;
  	Hook	*Item = (Hook *)_Item;
@@ -256,9 +254,7 @@ Add_Remove_Check(_Item, Name)
 }
 
 static	int
-Add_Remove_Check_List(_Item, _Item2)
-	List	*_Item;
-	List	*_Item2;
+Add_Remove_Check_List(List *_Item, List *_Item2)
 {
 	return Add_Remove_Check(_Item, _Item->name);
 }
@@ -347,9 +343,7 @@ add_hook(int which, char *nick, char *stuff, int noisy, int not, int server, int
 
 /* show_hook shows a single hook */
 extern	void
-show_hook(list, name)
-	Hook	*list;
-	char	*name;
+show_hook(Hook *list, char *name)
 {
 	if (list->server != -1)
 		say("On %s from \"%s\" do %s [%s] <%d> (Server %d)%s",
@@ -441,21 +435,7 @@ do_hook(int which, char *format, ...)
 #else
 /**************************** Patched by Flier ******************************/
 /*do_hook(which, format, arg1, arg2, arg3, arg4, arg5, arg6)*/
-do_hook(which, format, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9)
-/****************************************************************************/
-	int	which;
-	char	*format;
-	char	*arg1,
-		*arg2,
-		*arg3,
-		*arg4,
-		*arg5,
-/**************************** Patched by Flier ******************************/
-		/**arg6;*/
-		*arg6,
-                *arg7,
-                *arg8,
-                *arg9;
+do_hook(int which, char *format, char *arg1, char *arg2, char *arg3, char *arg4, char *arg5, char *arg6, char *arg7, char *arg8, char *arg9)
 /****************************************************************************/
 {
 #endif
@@ -609,12 +589,7 @@ out:
 }
 
 static	void
-remove_numeric_hook(numeric, nick, server, sernum, quiet)
-	int	numeric;
-	char	*nick;
-	int	server;
-	int	sernum;
-	int	quiet;
+remove_numeric_hook(int numeric, char *nick, int server, int sernum, int quiet)
 {
 	NumericList *hook;
 	Hook	*tmp,
@@ -673,7 +648,7 @@ remove_numeric_hook(numeric, nick, server, sernum, quiet)
  
 #ifdef	INCLUDE_UNUSED_FUNCTIONS
 static  void   
-flush_on_hooks()
+flush_on_hooks(void)
 {
         int	x;
         int	old_display = window_display;
@@ -688,12 +663,7 @@ flush_on_hooks()
 #endif /* INCLUDE_UNUSED_FUNCTIONS */
 
 extern	void
-remove_hook(which, nick, server, sernum, quiet)
-	int	which;
-	char	*nick;
-	int	server,
-		sernum,
-		quiet;
+remove_hook(int which, char *nick, int server, int sernum, int quiet)
 {
 	Hook	*tmp,
 		*next;
@@ -743,10 +713,7 @@ remove_hook(which, nick, server, sernum, quiet)
 /* on: The ON command */
 /*ARGSUSED*/
 void
-on(command, args, subargs)
-	char	*command,
-		*args,
-		*subargs;
+on(char *command, char *args, char *subargs)
 {
 	char	*func,
 		*nick,
@@ -998,10 +965,7 @@ out:
 }
 
 static	void
-write_hook(fp, hook, name)
-	FILE	*fp;
-	Hook	*hook;
-	char	*name;
+write_hook(FILE *fp, Hook *hook, char *name)
 {
 	char	*stuff = (char *) 0;
 
@@ -1035,9 +999,7 @@ write_hook(fp, hook, name)
  * can be interpreted by the LOAD command 
  */
 void
-save_hooks(fp, do_all)
-	FILE	*fp;
-	int	do_all;
+save_hooks(FILE *fp, int do_all)
 {
 	Hook	*list;
 	NumericList *numeric;
@@ -1058,7 +1020,7 @@ save_hooks(fp, do_all)
 }
 
 /**************************** Patched by Flier ******************************/
-void DumpOn() {
+void DumpOn(void) {
     int  i;
     Hook *tmp;
     Hook *tmpdel;

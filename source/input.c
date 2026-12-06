@@ -596,9 +596,7 @@ update_input(int update)
 }
 
 void
-refresh_inputline(key, ptr)
- 	u_int	key;
-	char *	ptr;
+refresh_inputline(u_int key, char *ptr)
 {
 	update_input(UPDATE_ALL);
 }
@@ -672,9 +670,7 @@ input_move_cursor(int dir)
  * line 
  */
 void
-input_forward_word(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_forward_word(u_int key, char *ptr)
 {
 	char* buf  = current_screen->inputdata.buffer.buf;
 	unsigned pos = current_screen->inputdata.buffer.pos;
@@ -702,9 +698,7 @@ input_forward_word(key, ptr)
 
 /* input_backward_word: move the cursor left on word in the input line */
 void
-input_backward_word(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_backward_word(u_int key, char *ptr)
 {
 	char* buf  = current_screen->inputdata.buffer.buf;
 	unsigned pos = current_screen->inputdata.buffer.pos;
@@ -741,9 +735,7 @@ input_backward_word(key, ptr)
 
 /* input_delete_character: deletes a character from the input line */
 void
-input_delete_character(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_delete_character(u_int key, char *ptr)
 {
 	input_do_delete_chars(1, 0);
 /**************************** PATCHED by Flier ******************************/
@@ -754,9 +746,7 @@ input_delete_character(key, ptr)
 /* input_backspace: does a backspace in the input buffer */
 /*ARGSUSED*/
 void
-input_backspace(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_backspace(u_int key, char *ptr)
 {
 	input_do_delete_chars(-1, 0);
 /**************************** PATCHED by Flier ******************************/
@@ -769,9 +759,7 @@ input_backspace(key, ptr)
  * the input buffer 
  */
 void
-input_beginning_of_line(key, ptr)
- 	u_int	key;
-	char	*ptr;
+input_beginning_of_line(u_int key, char *ptr)
 {
 	input_do_set_cursor_pos(current_screen->inputdata.buffer.minpos);
 }
@@ -781,9 +769,7 @@ input_beginning_of_line(key, ptr)
  * input buffer 
  */
 void
-input_end_of_line(key, ptr)
- 	u_int	key;
-	char	*ptr;
+input_end_of_line(u_int key, char *ptr)
 {
 	input_do_set_cursor_pos(strlen(current_screen->inputdata.buffer.buf));
 }
@@ -793,9 +779,7 @@ input_end_of_line(key, ptr)
  * space character. 
  */
 void
-input_delete_previous_word(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_delete_previous_word(u_int key, char *ptr)
 {
 	unsigned pos = current_screen->inputdata.buffer.pos;
 	int bytes;
@@ -817,9 +801,7 @@ input_delete_previous_word(key, ptr)
  * word 
  */
 void
-input_delete_next_word(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_delete_next_word(u_int key, char *ptr)
 {
 	unsigned pos = current_screen->inputdata.buffer.pos;
 	int bytes;
@@ -839,9 +821,7 @@ input_delete_next_word(key, ptr)
  */
 /*ARGSUSED*/
 void
-input_add_character(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_add_character(u_int key, char *ptr)
 {
 	u_char output_buffer[8];
 	
@@ -1109,9 +1089,7 @@ get_input_raw(void)
 
 /* input_clear_to_eol: erases from the cursor to the end of the input buffer */
 void
-input_clear_to_eol(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_clear_to_eol(u_int key, char *ptr)
 {
 	char* buf  = current_screen->inputdata.buffer.buf;
 	unsigned pos = current_screen->inputdata.buffer.pos;
@@ -1132,9 +1110,7 @@ input_clear_to_eol(key, ptr)
  * buffer 
  */
 void
-input_clear_to_bol(key, ptr)
- 	u_int	key;
-	char	*ptr;
+input_clear_to_bol(u_int key, char *ptr)
 {
 	char* buf  = current_screen->inputdata.buffer.buf;
 	unsigned pos = current_screen->inputdata.buffer.pos;
@@ -1155,9 +1131,7 @@ input_clear_to_bol(key, ptr)
  * input_clear_line: clears entire input line
  */
 void
-input_clear_line(key, ptr)
- 	u_int	key;
-	char	*ptr;
+input_clear_line(u_int key, char *ptr)
 {
 	input_beginning_of_line(key, ptr);
 	input_clear_to_eol(key, ptr);
@@ -1172,9 +1146,7 @@ input_clear_line(key, ptr)
  * and moves cursor 1 forward
  */
 void
-input_transpose_characters(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_transpose_characters(u_int key, char *ptr)
 {
 	char* buf  = current_screen->inputdata.buffer.buf;
 	unsigned pos = current_screen->inputdata.buffer.pos;
@@ -1229,9 +1201,7 @@ init_input(void)
  * into the input line 
  */
 void
-input_yank_cut_buffer(key, ptr)
- 	u_int	key;
-	char *	ptr;
+input_yank_cut_buffer(u_int key, char *ptr)
 {
 	if (cut_buffer)
 		input_do_insert_raw(cut_buffer);
@@ -1333,8 +1303,7 @@ input_reset_screen(Screen* new)
 
 /* moved from alias.c */
 u_char	*
-function_curpos(input)
-	u_char	*input;
+function_curpos(u_char *input)
 {
 	char	*new = (char *) 0,
 		pos[8];

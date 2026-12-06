@@ -97,9 +97,7 @@ char	dig_table_di[DIG_TABLE_SIZE] =
  * enter_digraph:  The BIND function ENTER_DIGRAPH.
  */
 void
-enter_digraph(key, str)
-	u_int	key;
-	char	*str;
+enter_digraph(u_int key, char *str)
 {
 
 	current_screen->digraph_hit = 1;  /* Just stuff away first character. */
@@ -111,8 +109,7 @@ enter_digraph(key, str)
  * current_screen->digraph_hit.
  */
 char
-get_digraph(ic1)
-	u_int	ic1;
+get_digraph(u_int ic1)
 {
 	int	i = 0;
 	char	c,
@@ -305,8 +302,7 @@ my_getarg(char **args)
 }
 
 void
-save_digraphs(fp)
-	FILE	*fp;
+save_digraphs(FILE *fp)
 {
 	if (digraph_changed)
 	{
@@ -523,12 +519,10 @@ mbdata_init(struct mb_data *d, const char *enc)
 		
 		if (d->conv_in == (iconv_t)(-1))
 		{
-			iconv_close(d->conv_in);
 			d->conv_in = NULL;
 		}
 		if (d->conv_out == (iconv_t)(-1))
 		{
-			iconv_close(d->conv_out);
 			d->conv_out = NULL;
 		}
 	}
@@ -548,10 +542,10 @@ mbdata_done(struct mb_data* d)
 }
 
 void
-decode_mb(ptr, dest, data)
-	u_char   *ptr;      /* Source, encoded in whatever */
-	u_char   *dest;	    /* Target, encoded in utf-8 - NULL is allowed */
-	mb_data  *data;	    /* Populated with data*/
+decode_mb(u_char *ptr, u_char *dest, mb_data *data)
+/* ptr    Source, encoded in whatever */
+/* dest   Target, encoded in utf-8 - NULL is allowed */
+/* data   Populated with data */
 {
 #ifdef HAVE_ICONV_OPEN
 	/* If iconv has now been initialized, use it. */

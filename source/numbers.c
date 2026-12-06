@@ -280,7 +280,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,totalnum,Colors[COLOFF],usernum,invnum,
                     CmdsColors[COLCSCAN].color2,servernum,Colors[COLOFF]);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
         }
 /* for hybrid ircd */
@@ -291,7 +291,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,totalnum,Colors[COLOFF],usernum,invnum,
                     CmdsColors[COLCSCAN].color2,servernum,Colors[COLOFF]);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
         }
 /* for lame 2.9.2 servers */
@@ -303,7 +303,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     CmdsColors[COLCSCAN].color2,usernum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,servicenum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,servernum,Colors[COLOFF]);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
         }
         else if (sscanf(rest,"There are %d users on %d servers",
@@ -314,7 +314,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,totalnum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,servernum,Colors[COLOFF]);
-            if (from) strncat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
         }
     }
@@ -323,14 +323,14 @@ void display_luser(int comm, char *from, char **ArgList)
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %s%d%s IRC Operator(s) online",
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,opernum,Colors[COLOFF]);
-            if (from) strncat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
         else if (sscanf(rest,"%d operators(s) online",&opernum)==1) {
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %s%d%s Operator(s) online",
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,opernum,Colors[COLOFF]);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -340,7 +340,7 @@ void display_luser(int comm, char *from, char **ArgList)
             snprintf(tmpbuf,sizeof(tmpbuf),"%sCurrently, %s%d%s channels have been formed",
                     numeric_banner(),
                     CmdsColors[COLCSCAN].color2,channelnum,Colors[COLOFF]);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -354,7 +354,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     CmdsColors[COLCSCAN].color2,connectnum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,clientnum,Colors[COLOFF],
                     bold,totalper,bold);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
 /* for lame 2.9 servers */
@@ -368,7 +368,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     CmdsColors[COLCSCAN].color2,clientnum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,servicenum,Colors[COLOFF],
                     bold,totalper,bold);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
 /* for lame 2.10 servers */
@@ -382,7 +382,7 @@ void display_luser(int comm, char *from, char **ArgList)
                     CmdsColors[COLCSCAN].color2,clientnum,Colors[COLOFF],
                     CmdsColors[COLCSCAN].color2,servicenum,Colors[COLOFF],
                     bold,totalper,bold);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -394,7 +394,7 @@ void display_luser(int comm, char *from, char **ArgList)
 	    totalnum=usernum+invnum;
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %d users (%d + %d invisible) on %d servers",
                     numeric_banner(),totalnum,usernum,invnum,servernum);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
 /* for lame 2.9.2 servers */
@@ -403,7 +403,7 @@ void display_luser(int comm, char *from, char **ArgList)
             totalnum=usernum;
 	    snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %d users and %d services on %d servers",
                     numeric_banner(),usernum,servicenum,servernum);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
         else if (sscanf(rest,"There are %d users on %d servers",&totalnum,&servernum)==2) {
@@ -411,7 +411,7 @@ void display_luser(int comm, char *from, char **ArgList)
 	    invnum=0;
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %c%d%c users on %c%d%c servers",
                    numeric_banner(),bold,totalnum,bold,bold,servernum,bold);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -419,12 +419,12 @@ void display_luser(int comm, char *from, char **ArgList)
         if (sscanf(rest,"%d IRC Operators online",&opernum)==1) {
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %d IRC Operator(s) online",numeric_banner(),
                     opernum);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
         else if (sscanf(rest,"%d operators(s) online",&opernum)==1) {
             snprintf(tmpbuf,sizeof(tmpbuf),"%sThere are %d Operator(s) online",numeric_banner(),opernum);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -432,7 +432,7 @@ void display_luser(int comm, char *from, char **ArgList)
         if (sscanf(rest,"%d channels formed",&channelnum)==1) {
             snprintf(tmpbuf,sizeof(tmpbuf),"%sCurrently, %d channels have been formed",
                    numeric_banner(),channelnum);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -442,7 +442,7 @@ void display_luser(int comm, char *from, char **ArgList)
             else totalper=0.0;
             snprintf(tmpbuf,sizeof(tmpbuf),"%sConnected are: %d server(s) and %d users (apx. %.1f%% of total users)",
                    numeric_banner(),connectnum,clientnum,totalper);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
 /* for lame 2.9.2 servers */
@@ -452,7 +452,7 @@ void display_luser(int comm, char *from, char **ArgList)
             else totalper=0.0;
             snprintf(tmpbuf,sizeof(tmpbuf),"%sConnected are: %d server(s) with %d users and %d services (apx. %.1f%% of total users)",
                     numeric_banner(),connectnum,clientnum,servicenum,totalper);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
 /* for lame 2.10 servers */
@@ -462,7 +462,7 @@ void display_luser(int comm, char *from, char **ArgList)
             else totalper=0.0;
             snprintf(tmpbuf,sizeof(tmpbuf),"%sConnected are: %d server(s) with %d users and %d services (apx. %.1f%% of total users)",
                     numeric_banner(),connectnum,clientnum,servicenum,totalper);
-            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf));
+            if (from) strmcat(tmpbuf,tmpbuf2,sizeof(tmpbuf) - 1);
             put_it("%s",tmpbuf);
 	}
     }
@@ -798,7 +798,7 @@ cannot_join_channel(char *from, char **ArgList)
         if (-current_numeric == 437 || -current_numeric == 479) {
             /* special case for ircd 2.9 */
             strmcpy(buffer, ArgList[0], sizeof(buffer));
-            strmcat(buffer, " Cannot join channel", sizeof(buffer));
+            strmcat(buffer, " Cannot join channel", sizeof(buffer) - 1);
         }
         else if (-current_numeric == 515) {
             PasteArgs(ArgList, 1);
@@ -819,11 +819,11 @@ cannot_join_channel(char *from, char **ArgList)
 		{
 /**************************** PATCHED by Flier ******************************/
         	case 437:
-			strmcat(buffer, " (Channel is temporarily unavailable)", sizeof(buffer));
+			strmcat(buffer, " (Channel is temporarily unavailable)", sizeof(buffer) - 1);
 			break;
 /****************************************************************************/
 		case 471:
-			strmcat(buffer, " (Channel is full)", sizeof(buffer));
+			strmcat(buffer, " (Channel is full)", sizeof(buffer) - 1);
 /**************************** PATCHED by Flier ******************************/
 #ifdef ACID
                         tryjoin = 1;
@@ -831,7 +831,7 @@ cannot_join_channel(char *from, char **ArgList)
 /****************************************************************************/
 			break;
 		case 473:
-			strmcat(buffer, " (Invite only channel)", sizeof(buffer));
+			strmcat(buffer, " (Invite only channel)", sizeof(buffer) - 1);
 /**************************** PATCHED by Flier ******************************/
 #ifdef ACID
                         tryjoin = 1;
@@ -839,7 +839,7 @@ cannot_join_channel(char *from, char **ArgList)
 /****************************************************************************/
 			break;
 		case 474:
-			strmcat(buffer, " (Banned from channel)", sizeof(buffer));
+			strmcat(buffer, " (Banned from channel)", sizeof(buffer) - 1);
 /**************************** PATCHED by Flier ******************************/
 #ifdef ACID
                         tryjoin = 1;
@@ -847,7 +847,7 @@ cannot_join_channel(char *from, char **ArgList)
 /****************************************************************************/
 			break;
 		case 475:
-			strmcat(buffer, " (Bad channel key)", sizeof(buffer));
+			strmcat(buffer, " (Bad channel key)", sizeof(buffer) - 1);
 /**************************** PATCHED by Flier ******************************/
 #ifdef ACID
                         tryjoin = 1;
@@ -855,17 +855,17 @@ cannot_join_channel(char *from, char **ArgList)
 /****************************************************************************/
 			break;
 		case 476:
-			strmcat(buffer, " (Bad channel mask)", sizeof(buffer));
+			strmcat(buffer, " (Bad channel mask)", sizeof(buffer) - 1);
 			break;
 /**************************** PATCHED by Flier ******************************/
 		case 477:
-			strmcat(buffer, " (You must first identify yourself with NickServ to join that channel)", sizeof(buffer));
+			strmcat(buffer, " (You must first identify yourself with NickServ to join that channel)", sizeof(buffer) - 1);
                         break;
 		case 479:
-			strmcat(buffer, " (Illegal channel name)", sizeof(buffer));
+			strmcat(buffer, " (Illegal channel name)", sizeof(buffer) - 1);
 			break;
 		case 515:
-			strmcat(buffer, " (You need to be identified to join that channel)", sizeof(buffer));
+			strmcat(buffer, " (You need to be identified to join that channel)", sizeof(buffer) - 1);
                         break;
 /****************************************************************************/
 		}

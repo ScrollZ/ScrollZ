@@ -95,12 +95,7 @@ static	Crypt	*crypt_list = (Crypt *) 0;
  * key. 
  */
 static	void
-add_to_crypt(nick, keystr, enc, dec, type)
-	u_char	*nick;
-	u_char	*keystr;
-	CryptFunc enc;
-	CryptFunc dec;
-	u_char	*type;
+add_to_crypt(u_char *nick, u_char *keystr, CryptFunc enc, CryptFunc dec, u_char *type)
 {
 	Crypt	*new;
 
@@ -131,8 +126,7 @@ add_to_crypt(nick, keystr, enc, dec, type)
  * if successful, and 1 if not (because the nickname wasn't in the list) 
  */
 static	int
-remove_crypt(nick)
-	u_char	*nick;
+remove_crypt(u_char *nick)
 {
 	Crypt	*tmp;
 
@@ -154,8 +148,7 @@ remove_crypt(nick)
  * if found in the list.  If not found in the crypt_list, null is returned. 
  */
 crypt_key *
-is_crypted(nick)
-	u_char	*nick;
+is_crypted(u_char *nick)
 {
 	Crypt	*tmp;
 
@@ -172,10 +165,7 @@ is_crypted(nick)
  */
 /*ARGSUSED*/
 void
-encrypt_cmd(command, args, subargs)
-	u_char	*command,
-		*args,
-		*subargs;
+encrypt_cmd(u_char *command, u_char *args, u_char *subargs)
 {
 	/* XXX this is getting really, really gross */
 	CryptFunc enc = DEFAULT_CRYPTER, dec = DEFAULT_DECRYPTER;
@@ -249,11 +239,7 @@ restart:
 }
 
 static	u_char	*
-do_crypt(str, key, flag, type)
-	u_char	*str;
-	crypt_key *key;
-	int	flag;
-	u_char	**type;
+do_crypt(u_char *str, crypt_key *key, int flag, u_char **type)
 {
 	int	in[2],
 		out[2];
@@ -388,10 +374,7 @@ do_crypt(str, key, flag, type)
  * decrypted and the returned string should be readable.
  */
 u_char	*
-crypt_msg(str, key, flag)
-	u_char	*str;
-	crypt_key *key;
-	int	flag;
+crypt_msg(u_char *str, crypt_key *key, int flag)
 {
 	static	u_char	lbuf[CRYPT_BUFFER_SIZE + 1];
 	u_char	*ptr,
@@ -444,7 +427,7 @@ crypt_msg(str, key, flag)
 static RETSIGTYPE alarmer _((void));
 
 static RETSIGTYPE
-alarmer()
+alarmer(void)
 {
 
 }

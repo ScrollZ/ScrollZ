@@ -286,8 +286,8 @@ notify(char *command, char *args, char *subargs)
                                                 if (inSZNotify!=1)
                                                     say("%s added to the notification list",nick);
                                                 else new->flag=2;
-                                                if (*tmpbuf) strmcat(tmpbuf," ",sizeof(tmpbuf));
-                                                strmcat(tmpbuf,new->nick,sizeof(tmpbuf));
+                                                if (*tmpbuf) strmcat(tmpbuf," ",sizeof(tmpbuf) - 1);
+                                                strmcat(tmpbuf,new->nick,sizeof(tmpbuf) - 1);
                                                 new->server=from_server;
 /****************************************************************************/
  						from_server = old_server;
@@ -348,8 +348,8 @@ do_notify(void)
 /**************************** Patched by Flier ******************************/
 			/*strcat(buf, " ");
 			strcat(buf, tmp->nick);*/
-			strmcat(buf, " ", sizeof(buf));
-			strmcat(buf, tmp->nick, sizeof(buf));
+			strmcat(buf, " ", sizeof(buf) - 1);
+			strmcat(buf, tmp->nick, sizeof(buf) - 1);
 /****************************************************************************/
 		}
 	}
@@ -464,8 +464,7 @@ notify_mark(char *nick, int flag, int doit)
 }
 
 void
-save_notify(fp)
-	FILE	*fp;
+save_notify(FILE *fp)
 {
 	NotifyList	*tmp;
 

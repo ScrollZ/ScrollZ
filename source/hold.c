@@ -47,8 +47,7 @@
  * whenever the user does something in a window.  -lynx
  */
 void
-reset_hold(win)
-	Window	*win;
+reset_hold(Window *win)
 {
 	if (!win)
 		win = curr_scr_win;
@@ -58,10 +57,7 @@ reset_hold(win)
 
 /* add_to_hold_list: adds str to the hold list queue */
 void
-add_to_hold_list(window, str, logged)
-	Window	*window;
-	char	*str;
-	int	logged;
+add_to_hold_list(Window *window, char *str, int logged)
 {
 	Hold	*new;
 	unsigned int	max;
@@ -88,8 +84,7 @@ add_to_hold_list(window, str, logged)
 
 /* remove_from_hold_list: pops the next element off the hold list queue. */
 void
-remove_from_hold_list(window)
-	Window	*window;
+remove_from_hold_list(Window *window)
 {
 	Hold	*crap;
 
@@ -114,10 +109,7 @@ remove_from_hold_list(window)
  * state.  If update is false, only the internal flag is set.  
  */
 void
-hold_mode(window, flag, update)
-	Window	*window;
-	int	flag,
-		update;
+hold_mode(Window *window, int flag, int update)
 {
 	if (window == (Window *) 0)
 		window = curr_scr_win;
@@ -155,8 +147,7 @@ hold_mode(window, flag, update)
  * hold_mode() routine. 
  */
 int
-hold_output(window)
-	Window	*window;
+hold_output(Window *window)
 {
 	if (!window)
 		window = curr_scr_win;
@@ -168,8 +159,7 @@ hold_output(window)
  * quere.  This does not change the hold queue 
  */
 char	*
-hold_queue(window)
-	Window	*window;
+hold_queue(Window *window)
 {
 	if (window->hold_tail)
 		return (window->hold_tail->str);
@@ -178,8 +168,7 @@ hold_queue(window)
 }
 
 int
-hold_queue_logged(window)
-	Window	*window;
+hold_queue_logged(Window *window)
 {
 	if (window->hold_tail)
 		return window->hold_tail->logged;
@@ -189,9 +178,7 @@ hold_queue_logged(window)
 
 /* toggle_stop_screen: the BIND function TOGGLE_STOP_SCREEN */
 void
-toggle_stop_screen(key, ptr)
- 	u_int	key;
-	char *	ptr;
+toggle_stop_screen(u_int key, char *ptr)
 {
 	hold_mode((Window *) 0, TOGGLE, 1);
 	update_all_windows();

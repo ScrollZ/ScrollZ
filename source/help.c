@@ -146,9 +146,7 @@ selectent(const struct dirent *entry)
  * to indicate this.
  */ 
 static	int
-show_help(window, name)
-	Window	*window;
-	char	*name;
+show_help(Window *window, char *name)
 {
 	Window	*old_window;
 	int	rows = 0;
@@ -466,9 +464,7 @@ help_pause_add_line(format, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9
  * whole help file, and we have a list of topics to display.
  */
 static	void
-help_show_paused_topic(name, unused)
-	char	*name;
-	char	*unused;
+help_show_paused_topic(char *name, char *unused)
 {
 	int	i = 0;
 
@@ -500,9 +496,7 @@ help_show_paused_topic(name, unused)
  * needed, does pretty much all the hard work.
  */
 static	void
-help_me(topics, args)
-	char	*topics;
-	char	*args;
+help_me(char *topics, char *args)
 {
 	char	*ptr;
 	struct	dirent	**namelist = NULL;
@@ -697,8 +691,8 @@ help_me(topics, args)
 				strcat(help_topic_list, namelist[0]->d_name);*/
 				strmcpy(path, tmp, sizeof(path));
 				if (*help_topic_list)
-					strmcat(help_topic_list, " ", sizeof(help_topic_list));
-				strmcat(help_topic_list, namelist[0]->d_name, sizeof(help_topic_list));
+					strmcat(help_topic_list, " ", sizeof(help_topic_list) - 1);
+				strmcat(help_topic_list, namelist[0]->d_name, sizeof(help_topic_list) - 1);
 /****************************************************************************/
 				if ((this_arg = next_arg(args, &args)) ==
 						(char *) 0)
@@ -814,10 +808,7 @@ help_me(topics, args)
  */
 /*ARGSUSED*/
 void
-help(command, args, subargs)
-	char	*command,
-		*args,
-		*subargs;
+help(char *command, char *args, char *subargs)
 {
 	char	*help_path;
 
@@ -858,7 +849,7 @@ help(command, args, subargs)
 }
 
 static	void
-create_help_window()
+create_help_window(void)
 {
 	if (help_window)
 		return;
@@ -875,8 +866,7 @@ create_help_window()
 }
 
 static	void
-set_help_screen(screen)
-	Screen	*screen;
+set_help_screen(Screen *screen)
 {
 	help_screen = screen;
 	if (!help_screen && help_window)

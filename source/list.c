@@ -62,24 +62,19 @@ static	int	list_match _((List *, char *));
  */
 
 static	int
-add_list_strcmp(item1, item2)
-	List	*item1, *item2;
+add_list_strcmp(List *item1, List *item2)
 {
 	return my_stricmp(item1->name, item2->name);
 }
 
 static	int
-list_strcmp(item1, str)
-	List	*item1;
-	char	*str;
+list_strcmp(List *item1, char *str)
 {
 	return my_stricmp(item1->name, str);
 }
 
 static	int
-list_match(item1, str)
-	List	*item1;
-	char	*str;
+list_match(List *item1, char *str)
 {
 	return wild_match(item1->name, str);
 }
@@ -97,10 +92,7 @@ list_match(item1, str)
  * which is a pre-allocated element to be added to the list.  
  */
 void
-add_to_list_ext(list, add, cmp_func)
-	List	**list;
-	List	*add;
-	int	(*cmp_func) _((List *, List *));
+add_to_list_ext(List **list, List *add, int (*cmp_func)(List *, List *))
 {
 	List	*tmp,
 		*last;
@@ -122,9 +114,7 @@ add_to_list_ext(list, add, cmp_func)
 }
 
 void
-add_to_list(list, add)
-	List	**list;
-	List	*add;
+add_to_list(List **list, List *add)
 {
 	add_to_list_ext(list, add, NULL);
 }
@@ -137,11 +127,7 @@ add_to_list(list, add)
  * is done 
  */
 List	*
-find_in_list_ext(list, name, wild, cmp_func)
-	List	**list;
-	char	*name;
-	int	wild;
-	int	(*cmp_func) _((List *, char *));
+find_in_list_ext(List **list, char *name, int wild, int (*cmp_func)(List *, char *))
 {
 	List	*tmp;
 	int	best_match,
@@ -175,10 +161,7 @@ find_in_list_ext(list, name, wild, cmp_func)
 }
 
 List	*
-find_in_list(list, name, wild)
-	List	**list;
-	char	*name;
-	int	wild;
+find_in_list(List **list, char *name, int wild)
 {
 	return find_in_list_ext(list, name, wild, NULL);
 }
@@ -189,10 +172,7 @@ find_in_list(list, name, wild)
  * (memory is not deallocated).  If not found, null is returned. 
  */
 List	*
-remove_from_list_ext(list, name, cmp_func)
-	List	**list;
-	char	*name;
-	int	 (*cmp_func) _((List *, char *));
+remove_from_list_ext(List **list, char *name, int (*cmp_func)(List *, char *))
 {
 	List	*tmp,
 		*last;
@@ -216,9 +196,7 @@ remove_from_list_ext(list, name, cmp_func)
 }
 
 List	*
-remove_from_list(list, name)
-	List	**list;
-	char	*name;
+remove_from_list(List **list, char *name)
 {
 	return remove_from_list_ext(list, name, NULL);
 }
@@ -230,12 +208,7 @@ remove_from_list(list, name)
  * code 
  */
 List	*
-list_lookup_ext(list, name, wild, delete, cmp_func)
-	List	**list;
-	char	*name;
-	int	wild;
-	int	delete;
-	int	(*cmp_func) _((List *, char *));
+list_lookup_ext(List **list, char *name, int wild, int delete, int (*cmp_func)(List *, char *))
 {
 	List	*tmp;
 
@@ -247,11 +220,7 @@ list_lookup_ext(list, name, wild, delete, cmp_func)
 }
 
 List	*
-list_lookup(list, name, wild, delete)
-	List	**list;
-	char	*name;
-	int	wild;
-	int	delete;
+list_lookup(List **list, char *name, int wild, int delete)
 {
 	return list_lookup_ext(list, name, wild, delete, NULL);
 }
@@ -259,9 +228,7 @@ list_lookup(list, name, wild, delete)
 /**************************** PATCHED by Flier ******************************/
 /* Looks up nick in hash table */
 NickList *
-find_in_hash(chan,nick)
-ChannelList *chan;
-char *nick;
+find_in_hash(ChannelList *chan, char *nick)
 {
     int i;
     struct hashstr *tmp;

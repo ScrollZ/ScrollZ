@@ -155,7 +155,7 @@ funny_print_widelist(void)
 			*buffer1 = '\0';
 /**************************** Patched by Flier ******************************/
 			/*strcat(buffer1, buffer2);*/
-			strmcat(buffer1, buffer2, sizeof(buffer1));
+			strmcat(buffer1, buffer2, sizeof(buffer1) - 1);
 /****************************************************************************/
 		}
 		else

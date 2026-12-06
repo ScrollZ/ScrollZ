@@ -110,8 +110,7 @@ lookup_function(char *name, int *func_index)
  * it.  Very simple indeed 
  */
 static	u_char	*
-display_key(c)
-	u_int c;
+display_key(u_int c)
 {
 	static	u_char key[3];
 
@@ -140,9 +139,7 @@ display_key(c)
  * display the key binding for the key in a nice way
  */
 static void
-show_binding(c, m)
-	u_int	c;
-	int	m;
+show_binding(u_int c, int m)
 {
 	KeyMap	*map;
 	char	*meta_str;
@@ -205,8 +202,7 @@ show_binding(c, m)
  * this? 
  */
 static int
-parse_key(key_str)
-	u_char	*key_str;
+parse_key(u_char *key_str)
 {
 	u_char	*ptr1, *ptr2;
 	u_char	c;
@@ -392,11 +388,7 @@ parse_key(key_str)
  * given meta modifier
  */
 static	void
-bind_it(function, string, key, m)
-	char	*function,
-		*string;
-	u_int	key;
-	int	m;
+bind_it(char *function, char *string, u_int key, int m)
 {
 	KeyMap	*km;
 	int	cnt,
@@ -722,8 +714,7 @@ get_send_line _((void))) _((u_int, char *))
  * Sending NULL resets it to send_line()
  */
 void
-change_send_line(func)
- 	void	(*func) _((u_int, char *));
+change_send_line(void (*func)(u_int, char *))
 {
 	if (func)
 		key_names[SEND_LINE].func = func;
@@ -3553,11 +3544,7 @@ KeyMap	meta8_keys[] =
  * it can be parsed back in later using LOAD or with the -l switch 
  */
 static	void
-write_binding(c, m, fp, do_all)
- 	u_int	c,
-		m;
-	FILE	*fp;
-	int	do_all;
+write_binding(u_int c, u_int m, FILE *fp, int do_all)
 {
 	KeyMap	*map;
 	char	*meta_str;

@@ -592,8 +592,7 @@ void GetColors(int number, char *buffer)
 }
 
 /* Saves color settings to ScrollZ.save */
-void SaveColors(usfile)
-FILE *usfile;
+void SaveColors(FILE *usfile)
 {
     int  i;
     char tmpbuf[mybufsize/4];
@@ -1185,23 +1184,15 @@ void MasterPassword(char *x, char *pass)
 
     *tmpbuf = '\0';
     if (x) {
-        strmcpy(tmpbuf, x, mybufsize / 2);
-        strmcat(tmpbuf, " ", mybufsize / 2);
+        strmcpy(tmpbuf, x, sizeof(tmpbuf));
+        strmcat(tmpbuf, " ", sizeof(tmpbuf) - 1);
     }
-    strmcat(tmpbuf, pass, mybufsize / 2);
+    strmcat(tmpbuf, pass, sizeof(tmpbuf) - 1);
     Password(NULL, tmpbuf, NULL);
 }
 
 /* Prints who reply */
-void PrintWho(channel,nick,stat,user,host,name,server,show_server)
-char *channel;
-char *nick;
-char *stat;
-char *user;
-char *host;
-char *name;
-char *server;
-int  show_server;
+void PrintWho(char *channel, char *nick, char *stat, char *user, char *host, char *name, char *server, int show_server)
 {
     int  width=-1;
     char *stampbuf=TimeStamp(2);
@@ -1628,20 +1619,20 @@ void PrintPublic(char *nick, char *col, char *channel, char *line, int print, in
         *tmpbuf3='\0';
         if (ExtPub) {
             strmcpy(tmpbuf3,CmdsColors[COLPUBLIC].color6,sizeof(tmpbuf3));
-            if (isopped) strmcat(tmpbuf3,"@",sizeof(tmpbuf3));
-	    else if (ishalfopped) strmcat(tmpbuf3,"%",sizeof(tmpbuf3));
-            else if (isvoiced) strmcat(tmpbuf3,"+",sizeof(tmpbuf3));
-            strmcat(tmpbuf3,Colors[COLOFF],sizeof(tmpbuf3));
-            strmcat(tmpbuf1,tmpbuf3,sizeof(tmpbuf1));
+            if (isopped) strmcat(tmpbuf3,"@",sizeof(tmpbuf3) - 1);
+	    else if (ishalfopped) strmcat(tmpbuf3,"%",sizeof(tmpbuf3) - 1);
+            else if (isvoiced) strmcat(tmpbuf3,"+",sizeof(tmpbuf3) - 1);
+            strmcat(tmpbuf3,Colors[COLOFF],sizeof(tmpbuf3) - 1);
+            strmcat(tmpbuf1,tmpbuf3,sizeof(tmpbuf1) - 1);
         }
         if (!isitme && AutoReplyBuffer)
             foundar=AutoReplyMatch(tmpbuf4);
         if (!foundar || isitme) {
-            if (Ego && isitme) strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color6,sizeof(tmpbuf1));
-            else strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color1,sizeof(tmpbuf1));
+            if (Ego && isitme) strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color6,sizeof(tmpbuf1) - 1);
+            else strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color1,sizeof(tmpbuf1) - 1);
         }
         else if (foundar) {
-            strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color4,sizeof(tmpbuf1));
+            strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color4,sizeof(tmpbuf1) - 1);
             /* Display AR in current screen window too
                if it's different from orig channel window  -Pier */
             if (ARinWindow==3 || (ARinWindow && chan->window!=curr_scr_win)) {
@@ -1660,9 +1651,9 @@ void PrintPublic(char *nick, char *col, char *channel, char *line, int print, in
                 *tmpbuf3='\0';
                 if (ExtPub) {
                     strmcpy(tmpbuf3,CmdsColors[COLPUBLIC].color6,sizeof(tmpbuf3));
-                    if (isopped) strmcat(tmpbuf3,"@",sizeof(tmpbuf3));
-                    else if (isvoiced) strmcat(tmpbuf3,"+",sizeof(tmpbuf3));
-                    strmcat(tmpbuf3,Colors[COLOFF],sizeof(tmpbuf3));
+                    if (isopped) strmcat(tmpbuf3,"@",sizeof(tmpbuf3) - 1);
+                    else if (isvoiced) strmcat(tmpbuf3,"+",sizeof(tmpbuf3) - 1);
+                    strmcat(tmpbuf3,Colors[COLOFF],sizeof(tmpbuf3) - 1);
                 }
                 snprintf(tmpbuf2,sizeof(tmpbuf2),"%s%c%s%s%s%s%s:%s%s%s%s%c%s ",
                         CmdsColors[COLPUBLIC].color2,pubschar,Colors[COLOFF],
@@ -1726,10 +1717,10 @@ void PrintPublic(char *nick, char *col, char *channel, char *line, int print, in
         *tmpbuf2='\0';
         if (ExtPub) {
             strmcpy(tmpbuf2,"",sizeof(tmpbuf2));
-            if (isopped) strmcat(tmpbuf2,"@",sizeof(tmpbuf2));
-	    else if (ishalfopped) strmcat(tmpbuf2,"%",sizeof(tmpbuf2));
-            else if (isvoiced) strmcat(tmpbuf2,"+",sizeof(tmpbuf2));
-            strmcat(tmpbuf2,"",sizeof(tmpbuf2));
+            if (isopped) strmcat(tmpbuf2,"@",sizeof(tmpbuf2) - 1);
+	    else if (ishalfopped) strmcat(tmpbuf2,"%",sizeof(tmpbuf2) - 1);
+            else if (isvoiced) strmcat(tmpbuf2,"+",sizeof(tmpbuf2) - 1);
+            strmcat(tmpbuf2,"",sizeof(tmpbuf2) - 1);
         }
         if (print && (!foundar || isitme)) {
             snprintf(tmpbuf3,sizeof(tmpbuf3),"%s%s%c%s",cstr,stampbuf,pubschar,tmpbuf2);
@@ -1781,8 +1772,8 @@ char *OpenCreateFile(char *filename, int create)
     if (!create) return(NULL);
     strmcpy(tmpbuf, path, sizeof(tmpbuf));
     if ((filepath = index(tmpbuf, ':'))) *filepath = '\0';
-    if (*tmpbuf && tmpbuf[strlen(tmpbuf) - 1] != '/') strmcat(tmpbuf, "/", sizeof(tmpbuf));
-    strmcat(tmpbuf, filename, sizeof(tmpbuf));
+    if (*tmpbuf && tmpbuf[strlen(tmpbuf) - 1] != '/') strmcat(tmpbuf, "/", sizeof(tmpbuf) - 1);
+    strmcat(tmpbuf, filename, sizeof(tmpbuf) - 1);
     filepath = expand_twiddle(tmpbuf);
     strmcpy(newfilepath, filepath, sizeof(newfilepath));
     new_free(&filepath);
@@ -2188,10 +2179,7 @@ void Nslookup(char *command, char *args, char *subargs)
 }
 
 /* Just calls DoNslookup with correct parameters */
-void NslookupNew(wistuff,tmpnick,text)
-WhoisStuff *wistuff;
-char *tmpnick;
-char *text;
+void NslookupNew(WhoisStuff *wistuff, char *tmpnick, char *text)
 {
     if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
     if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
@@ -2367,7 +2355,7 @@ void AutoChangeNick(char *nick)
             fudge_index = strlen(nickbuf);
         }
     }
-    if ((nicklen = strlen(nickbuf)) < 9) strmcat(nickbuf, "_", sizeof(nickbuf));
+    if ((nicklen = strlen(nickbuf)) < 9) strmcat(nickbuf, "_", sizeof(nickbuf) - 1);
     else {
         char tmp;
 
@@ -2395,11 +2383,7 @@ void AutoChangeNick(char *nick)
 }
 
 /* Colored chat */
-void PrintChatMsg(client,line,bytes,iscrypted)
-DCC_list *client;
-char *line;
-int  bytes;
-int  iscrypted;
+void PrintChatMsg(DCC_list *client, char *line, int bytes, int iscrypted)
 {
     char *thing;
     char tmpbuf[mybufsize/4];
@@ -2581,8 +2565,7 @@ void Terminate(char *command, char *args, char *subargs)
 #endif
 
 /* Checks whether join is synched */
-void PrintSynch(chan)
-ChannelList *chan;
+void PrintSynch(ChannelList *chan)
 {
     char tmpbuf1[mybufsize / 16];
     char tmpbuf2[mybufsize / 32];
@@ -2663,9 +2646,7 @@ void DirLSM(char *command, char *args, char *subargs)
 
 /* Colorize joiner for /SHOWUSER */
 #ifdef WANTANSI
-void ColorizeJoiner(joiner,buffer)
-NickList *joiner;
-char *buffer;
+void ColorizeJoiner(NickList *joiner, char *buffer)
 {
     int count=2;
     char *colnick=CmdsColors[COLCSCAN].color5;
@@ -2831,13 +2812,13 @@ void ShowUser(char *command, char *args, char *subargs)
                         *tmpbuf2 = '\0';
                     }
                     if (len < 35) {
-                        for (; len < 35; len++) strmcat(tmpbuf2, " ", sizeof(tmpbuf2));
+                        for (; len < 35; len++) strmcat(tmpbuf2, " ", sizeof(tmpbuf2) - 1);
                     }
                     /* ensure we have at least one space before flags */
                     else strcat(tmpbuf2, " ");
-                    strmcat(tmpbuf2, CmdsColors[COLCSCAN].color2, sizeof(tmpbuf2));
+                    strmcat(tmpbuf2, CmdsColors[COLCSCAN].color2, sizeof(tmpbuf2) - 1);
                     BuildPrivs(joiner->frlist, tmpbuf2);
-                    strmcat(tmpbuf2,Colors[COLOFF], sizeof(tmpbuf2));
+                    strmcat(tmpbuf2,Colors[COLOFF], sizeof(tmpbuf2) - 1);
                     colorize_and_pad(chan->channel, 14, chbuf, sizeof(chbuf), 0, 0);
                     say("%-3d %s%s%s %s %s",
                         joiner->frlist ? joiner->frlist->number : 0,
@@ -3297,9 +3278,7 @@ int CountAnsiInput(char *str, int len)
 
 #ifdef SORTED_NICKS
 /* Used to insert into sorted linked list */
-int SortedCmp(elmt1,elmt2)
-List *elmt1;
-List *elmt2;
+int SortedCmp(List *elmt1, List *elmt2)
 {
     char *nick1;
     char *nick2;
@@ -3357,14 +3336,7 @@ void AcceptLastChat(u_int one, char* c) {
 }
 
 /* This bolds out URLs and copies them to buffer */
-int GrabURL(line, buffer, bufsize, filepath, source, colour, iscrypted)
-char *line;
-char *buffer;
-size_t bufsize;
-char *filepath;
-char *source;
-char *colour;
-int iscrypted;
+int GrabURL(char *line, char *buffer, size_t bufsize, char *filepath, char *source, char *colour, int iscrypted)
 {
     int  urlnum = 0;
     int  saveit;
@@ -3468,10 +3440,7 @@ int iscrypted;
 }
 
 /* Prints names on channel join */
-void PrintNames(channel,nicks,chan)
-char *channel;
-char *nicks;
-ChannelList *chan;
+void PrintNames(char *channel, char *nicks, ChannelList *chan)
 {
 #ifdef WANTANSI
     int  addspace = 0;
@@ -3486,36 +3455,36 @@ ChannelList *chan;
     tmpstr = tmpbuf;
     *buffer = '\0';
     while ((nick = new_next_arg(tmpstr, &tmpstr))) {
-        if (addspace) strmcat(buffer, " ", sizeof(buffer));
+        if (addspace) strmcat(buffer, " ", sizeof(buffer) - 1);
         else addspace = 1;
         if (*nick == '@') {
             strmcat(buffer, get_int_var(COLORIZE_NICKS_VAR) ?
                     CmdsColors[COLWHOIS].color3 : CmdsColors[COLNICK].color4,
-                    sizeof(buffer));
-            strmcat(buffer, "@", sizeof(buffer));
-            strmcat(buffer, Colors[COLOFF], sizeof(buffer));
-            strmcat(buffer, CmdsColors[COLCSCAN].color3, sizeof(buffer));
+                    sizeof(buffer) - 1);
+            strmcat(buffer, "@", sizeof(buffer) - 1);
+            strmcat(buffer, Colors[COLOFF], sizeof(buffer) - 1);
+            strmcat(buffer, CmdsColors[COLCSCAN].color3, sizeof(buffer) - 1);
             nick++;
         }
 	else if (*nick == '%') {
 	    strmcat(buffer, get_int_var(COLORIZE_NICKS_VAR) ?
 	            CmdsColors[COLWHOIS].color3 : CmdsColors[COLNICK].color4,
-	            sizeof(buffer));
-	    strmcat(buffer, "%", sizeof(buffer));
-	    strmcat(buffer, Colors[COLOFF], sizeof(buffer));
-	    strmcat(buffer, CmdsColors[COLCSCAN].color3, sizeof(buffer));
+	            sizeof(buffer) - 1);
+	    strmcat(buffer, "%", sizeof(buffer) - 1);
+	    strmcat(buffer, Colors[COLOFF], sizeof(buffer) - 1);
+	    strmcat(buffer, CmdsColors[COLCSCAN].color3, sizeof(buffer) - 1);
 	    nick++;
 	}
         else if (*nick == '+') {
-            strmcat(buffer, CmdsColors[COLNICK].color5, sizeof(buffer));
-            strmcat(buffer, "+", sizeof(buffer));
-            strmcat(buffer, Colors[COLOFF], sizeof(buffer));
-            strmcat(buffer, CmdsColors[COLCSCAN].color4, sizeof(buffer));
+            strmcat(buffer, CmdsColors[COLNICK].color5, sizeof(buffer) - 1);
+            strmcat(buffer, "+", sizeof(buffer) - 1);
+            strmcat(buffer, Colors[COLOFF], sizeof(buffer) - 1);
+            strmcat(buffer, CmdsColors[COLCSCAN].color4, sizeof(buffer) - 1);
             nick++;
         }
-        else strmcat(buffer, CmdsColors[COLCSCAN].color5, sizeof(buffer));
-        strmcat(buffer, colorize_nick(nick, nbuf, sizeof(nbuf)), sizeof(buffer));
-        strmcat(buffer, Colors[COLOFF], sizeof(buffer));
+        else strmcat(buffer, CmdsColors[COLCSCAN].color5, sizeof(buffer) - 1);
+        strmcat(buffer, colorize_nick(nick, nbuf, sizeof(nbuf)), sizeof(buffer) - 1);
+        strmcat(buffer, Colors[COLOFF], sizeof(buffer) - 1);
         if (strlen(buffer) >= BIG_BUFFER_SIZE - 100) {
             say("Users on %s%s%s: %s", CmdsColors[COLCSCAN].color1, colorize_channel(channel, cbuf, sizeof(cbuf)), Colors[COLOFF], buffer);
             *buffer = '\0';

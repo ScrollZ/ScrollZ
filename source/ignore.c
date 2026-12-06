@@ -253,31 +253,31 @@ ignore_nickname(char *nick, int type, int flag, char *timedignore)
 				say("%s from %s", buffer, new->nick);*/
 				strmcpy(buffer, msg, sizeof(buffer));
 				if (type & IGNORE_MSGS)
-					strmcat(buffer, " MSGS", sizeof(buffer));
+					strmcat(buffer, " MSGS", sizeof(buffer) - 1);
 				if (type & IGNORE_PUBLIC)
-					strmcat(buffer, " PUBLIC", sizeof(buffer));
+					strmcat(buffer, " PUBLIC", sizeof(buffer) - 1);
 				if (type & IGNORE_WALLS)
-					strmcat(buffer, " WALLS", sizeof(buffer));
+					strmcat(buffer, " WALLS", sizeof(buffer) - 1);
 				if (type & IGNORE_WALLOPS)
-					strmcat(buffer, " WALLOPS", sizeof(buffer));
+					strmcat(buffer, " WALLOPS", sizeof(buffer) - 1);
 				if (type & IGNORE_INVITES)
-					strmcat(buffer, " INVITES", sizeof(buffer));
+					strmcat(buffer, " INVITES", sizeof(buffer) - 1);
 				if (type & IGNORE_NOTICES)
-					strmcat(buffer, " NOTICES", sizeof(buffer));
+					strmcat(buffer, " NOTICES", sizeof(buffer) - 1);
 				if (type & IGNORE_NOTES)
-					strmcat(buffer, " NOTES", sizeof(buffer));
+					strmcat(buffer, " NOTES", sizeof(buffer) - 1);
 				if (type & IGNORE_CTCPS)
-					strmcat(buffer, " CTCPS", sizeof(buffer));
+					strmcat(buffer, " CTCPS", sizeof(buffer) - 1);
 				if (type & IGNORE_CRAP)
-					strmcat(buffer, " CRAP", sizeof(buffer));
+					strmcat(buffer, " CRAP", sizeof(buffer) - 1);
 				if (type & IGNORE_PART)
-					strmcat(buffer, " PART", sizeof(buffer));
+					strmcat(buffer, " PART", sizeof(buffer) - 1);
 				if (type & IGNORE_JOIN)
-					strmcat(buffer, " JOIN", sizeof(buffer));
+					strmcat(buffer, " JOIN", sizeof(buffer) - 1);
 				if (type & IGNORE_NICK)
-					strmcat(buffer, " NICK", sizeof(buffer));
+					strmcat(buffer, " NICK", sizeof(buffer) - 1);
 				if (type & IGNORE_QUIT)
-					strmcat(buffer, " QUIT", sizeof(buffer));
+					strmcat(buffer, " QUIT", sizeof(buffer) - 1);
                                 if (timedignore) say("%s from %s for %s seconds", buffer, new->nick, timedignore);
                                 else say("%s from %s", buffer, new->nick);
 /****************************************************************************/
@@ -724,9 +724,9 @@ double_ignore(char *nick, char *userhost, int type)
         if (nick && userhost && is_channel(userhost)) {
             char tmpbuf[mybufsize / 4 + 1];
 
-            strmcpy(tmpbuf, nick, mybufsize / 4);
-            strmcat(tmpbuf, "!", mybufsize / 4);
-            strmcat(tmpbuf, userhost, mybufsize / 4);
+            strmcpy(tmpbuf, nick, sizeof(tmpbuf));
+            strmcat(tmpbuf, "!", sizeof(tmpbuf) - 1);
+            strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
             isignored = ignore_combo(is_ignored(tmpbuf, type),
                                      is_ignored(userhost, type));
             isignored = ignore_combo(isignored, is_ignored(nick, type));
@@ -735,9 +735,9 @@ double_ignore(char *nick, char *userhost, int type)
         else if (nick && userhost) {
             char tmpbuf[mybufsize / 4 + 1];
 
-            strmcpy(tmpbuf, nick, mybufsize / 4);
-            strmcat(tmpbuf, "!", mybufsize / 4);
-            strmcat(tmpbuf, userhost, mybufsize / 4);
+            strmcpy(tmpbuf, nick, sizeof(tmpbuf));
+            strmcat(tmpbuf, "!", sizeof(tmpbuf) - 1);
+            strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
             isignored = ignore_combo(is_ignored(tmpbuf, type), is_ignored(nick, type));
             if (isignored == 0) {
                 if (userhost) return(ignore_combo(is_ignored(nick, type),
@@ -826,19 +826,19 @@ int IgnoreSave(FILE *fp)
         *tmpbuf = '\0';
         if (tmp->type == IGNORE_ALL) strmcpy(tmpbuf, "ALL", mybufsize / 2);
         else {
-            if (tmp->type & IGNORE_PUBLIC) strmcat(tmpbuf, ",PUBLIC", mybufsize / 2);
-            if (tmp->type & IGNORE_MSGS) strmcat(tmpbuf, ",MSGS", mybufsize / 2);
-            if (tmp->type & IGNORE_WALLS) strmcat(tmpbuf, ",WALLS", mybufsize / 2);
-            if (tmp->type & IGNORE_WALLOPS) strmcat(tmpbuf, ",WALLOPS", mybufsize / 2);
-            if (tmp->type & IGNORE_INVITES) strmcat(tmpbuf, ",INVITES", mybufsize / 2);
-            if (tmp->type & IGNORE_NOTICES) strmcat(tmpbuf, ",NOTICES", mybufsize / 2);
-            if (tmp->type & IGNORE_NOTES) strmcat(tmpbuf, ",NOTES", mybufsize / 2);
-            if (tmp->type & IGNORE_CTCPS) strmcat(tmpbuf, ",CTCPS", mybufsize / 2);
-            if (tmp->type & IGNORE_CRAP) strmcat(tmpbuf, ",CRAP", mybufsize / 2);
-            if (tmp->type & IGNORE_PART) strmcat(tmpbuf, ",PART", mybufsize / 2);
-            if (tmp->type & IGNORE_JOIN) strmcat(tmpbuf, ",JOIN", mybufsize / 2);
-            if (tmp->type & IGNORE_NICK) strmcat(tmpbuf, ",NICK", mybufsize / 2);
-            if (tmp->type & IGNORE_QUIT) strmcat(tmpbuf, ",QUIT", mybufsize / 2);
+            if (tmp->type & IGNORE_PUBLIC) strmcat(tmpbuf, ",PUBLIC", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_MSGS) strmcat(tmpbuf, ",MSGS", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_WALLS) strmcat(tmpbuf, ",WALLS", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_WALLOPS) strmcat(tmpbuf, ",WALLOPS", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_INVITES) strmcat(tmpbuf, ",INVITES", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_NOTICES) strmcat(tmpbuf, ",NOTICES", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_NOTES) strmcat(tmpbuf, ",NOTES", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_CTCPS) strmcat(tmpbuf, ",CTCPS", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_CRAP) strmcat(tmpbuf, ",CRAP", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_PART) strmcat(tmpbuf, ",PART", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_JOIN) strmcat(tmpbuf, ",JOIN", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_NICK) strmcat(tmpbuf, ",NICK", sizeof(tmpbuf) - 1);
+            if (tmp->type & IGNORE_QUIT) strmcat(tmpbuf, ",QUIT", sizeof(tmpbuf) - 1);
         }
         tmpstr = tmpbuf;
         if (*tmpstr == ',') tmpstr++;

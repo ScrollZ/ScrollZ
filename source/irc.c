@@ -724,9 +724,7 @@ quit_response(char *dummy, char *ptr)
 
 /* irc_quit: prompts the user if they wish to exit, then does the right thing */
 void
-irc_quit(key, ptr)
-	u_int	key;
-	char *	ptr;
+irc_quit(u_int key, char *ptr)
 {
 	static	int in_it = 0;
 
@@ -743,7 +741,7 @@ irc_quit(key, ptr)
  * ^C five times should kill the program. 
  */
 static	RETSIGTYPE
-cntl_c()
+cntl_c(void)
 {
 #ifdef SYSVSIGNALS
 	(void) MY_SIGNAL(SIGINT, (sigfunc *) cntl_c, 0);
@@ -756,7 +754,7 @@ cntl_c()
 }
 
 static RETSIGTYPE
-sig_user1()
+sig_user1(void)
 {
 #ifdef SYSVSIGNALS
 	(void) sigfunc *(SIGUSR1, (sigfunc *) sig_user1, 0);
@@ -776,7 +774,7 @@ real_sig_user1(void)
 #ifdef DO_USER2
 ****************************************************************************/
 static RETSIGTYPE
-sig_user2()
+sig_user2(void)
 {
 #ifdef SYSVSIGNALS
 	(void) MY_SIGNAL(SIGUSR2, (sigfunc *) sig_user2, 0);
@@ -795,7 +793,7 @@ sig_user2()
 #ifdef MUNIX
 /* A characteristic of PCS MUNIX - Ctrl-Y produces a SIGQUIT */
 static RETSIGTYPE
-cntl_y()
+cntl_y(void)
 {
 	(void) MY_SIGNAL(SIGQUIT, (sigfunc *) cntl_y, 0);
 	edit_char(25); /* Ctrl-Y */	/* unsafe */
@@ -803,7 +801,7 @@ cntl_y()
 #endif
 
 static RETSIGTYPE
-sig_refresh_screen()
+sig_refresh_screen(void)
 {
 	do_refresh_screen++;
 }
@@ -1323,11 +1321,7 @@ TimerTimeout(struct timeval *tv)
  * set the global irc_io_loop to false to cause irc_io to exit. 
  */
 int
-irc_io(prompt, func, my_use_input, loop)
-	char	*prompt;
- 	void	(*func) _((u_int, char *));
-	int	my_use_input;
-	int	loop;
+irc_io(char *prompt, void (*func) _((u_int, char *)), int my_use_input, int loop)
 {
 	static	int	level = 0;
 	fd_set	rd,

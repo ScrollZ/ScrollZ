@@ -159,8 +159,7 @@ unmark_socket(int des)
  * dgets to read a line.  if second is -1, then make it a poll.
  */
 extern	time_t
-dgets_timeout(sec)
-	int	sec;
+dgets_timeout(int sec)
 {
 	time_t	old_timeout = dgets_timer.tv_sec;
 
@@ -339,17 +338,9 @@ dgets(char *str, int len, int des, char *specials)
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 #if defined(HAVE_SSL)
-int SSL_dgets(str, len, des, session)
-char	*str;
-int	len;
-int	des;
-gnutls_session_t *session;
+int SSL_dgets(char *str, int len, int des, gnutls_session_t *session)
 #elif defined(HAVE_OPENSSL)
-int SSL_dgets(str, len, des, ssl_fd)
-char	*str;
-int	len;
-int	des;
-SSL     *ssl_fd;
+int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
 #endif
 {
     char *ptr, ch;
@@ -475,10 +466,7 @@ SSL     *ssl_fd;
  * parameters I didn't need.  
  */
 int
-new_select(rd, wd, time_out)
-	fd_set	*rd,
-		*wd;
-	struct	timeval	*time_out;
+new_select(fd_set *rd, fd_set *wd, struct timeval *time_out)
 {
 	int	i,
 		set = 0;

@@ -264,9 +264,7 @@ really_free(int level)
 }
 
 char	*
-new_realloc(ptr, size)
-	char	*ptr;
- 	size_t	size;
+new_realloc(char *ptr, size_t size)
 {
 	char	*new_ptr;
 #ifdef ALLOC_DEBUG
@@ -295,8 +293,7 @@ new_realloc(ptr, size)
 }
 
 char	*
-new_malloc(size)
- 	size_t	size;
+new_malloc(size_t size)
 {
 	char	*ptr;
 
@@ -986,14 +983,7 @@ my_stricmp(
 
 /* my_strnicmp: case insensitive version of strncmp */
 int	
-my_strnicmp(str1, str2, n)
-/**************************** PATCHED by Flier ******************************/
-	/*char	*str1,
-		*str2;*/
-register char	*str1,
-		*str2;
-/****************************************************************************/
- 	size_t	n;
+my_strnicmp(char *str1, char *str2, size_t n)
 {
  	size_t	i;
  	int	xor;
@@ -1020,10 +1010,7 @@ register char	*str1,
  * strlen(str) == maxlen.  strmcpy always makes sure there is a trailing null 
  */
 void
-strmcpy(dest, src, maxlen)
-	char	*dest,
-		*src;
- 	size_t	maxlen;
+strmcpy(char *dest, char *src, size_t maxlen)
 {
 	strncpy(dest, src, maxlen);
 	dest[maxlen - 1] = '\0';
@@ -1034,10 +1021,7 @@ strmcpy(dest, src, maxlen)
  * should be able to handle maxlen+1 (for the null)) 
  */
 void
-strmcat(dest, src, maxlen)
-	char	*dest,
-		*src;
- 	size_t	maxlen;
+strmcat(char *dest, char *src, size_t maxlen)
 {
  	size_t	srclen,
  		len;
@@ -1055,10 +1039,7 @@ strmcat(dest, src, maxlen)
  * backslashes.
  */
 void
-strmcat_ue(dest, src, maxlen)
-	char	*dest,
-		*src;
- 	size_t	maxlen;
+strmcat_ue(char *dest, char *src, size_t maxlen)
 {
  	size_t	dstlen;
 

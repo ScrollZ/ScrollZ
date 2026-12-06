@@ -352,8 +352,7 @@ send_exec_result(Process *proc, char *exec_buffer)
  * and will hadle it appropriately 
  */
 void
-do_processes(rd)
-	fd_set	*rd;
+do_processes(fd_set *rd)
 {
 	int	i,
 		flag;
@@ -490,8 +489,7 @@ do_processes(rd)
  * process descriptors. 
  */
 void
-set_process_bits(rd)
-	fd_set	*rd;
+set_process_bits(fd_set *rd)
 {
 	int	i;
 	Process	*proc;

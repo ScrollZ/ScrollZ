@@ -174,8 +174,7 @@ extern int      AddLast _((List *, List *));
  * Major revamp by phone (phone@coombs.anu.edu.au), December 1992.
  */
 Window	*
-traverse_all_windows(flag)
-	int	*flag;
+traverse_all_windows(int *flag)
 {
 	static	Window	*which;
 	static	Screen	*screen;
@@ -260,8 +259,7 @@ traverse_all_windows(flag)
  * this version is recursive.
  */
 Window	*
-window_traverse(stuff)
-	Win_Trav *stuff;
+window_traverse(Win_Trav *stuff)
 {
 	int	foo = 1;
 
@@ -325,9 +323,7 @@ window_traverse(stuff)
 }
 
 void
-add_window_to_server_group(window, group)
-	Window	*window;
-	char	*group;
+add_window_to_server_group(Window *window, char *group)
 {
 	int	i = find_server_group(group, 1);
 	int	flag = 1;
@@ -422,8 +418,7 @@ set_continued_line(char *value)
  * list for the given window 
  */
 static	void
-free_hold(window)
-	Window	*window;
+free_hold(Window *window)
 {
 	Hold *tmp,
 	    *next;
@@ -441,8 +436,7 @@ free_hold(window)
  * lastlog of the given window 
  */
 static	void
-free_lastlog(window)
-	Window	*window;
+free_lastlog(Window *window)
 {
 	Lastlog *tmp,
 	    *next;
@@ -461,8 +455,7 @@ free_lastlog(window)
  * appropriately as well 
  */
 static	void
-free_display(window)
-	Window	*window;
+free_display(Window *window)
 {
 	Display *tmp,
 	    *next;
@@ -482,8 +475,7 @@ free_display(window)
 }
 
 static	void
-free_nicks(window)
-	Window	*window;
+free_nicks(Window *window)
 {
 	NickList *tmp,
 	    *next;
@@ -507,8 +499,7 @@ free_nicks(window)
  * just cleans out the display list 
  */
 void
-erase_display(window)
-	Window	*window;
+erase_display(Window *window)
 {
 	int	i;
 	Display *tmp;
@@ -527,8 +518,7 @@ erase_display(window)
 }
 
 static	void
-remove_from_invisible_list(window)
-	Window	*window;
+remove_from_invisible_list(Window *window)
 {
 	window->visible = 1;
 	window->screen = current_screen;
@@ -543,8 +533,7 @@ remove_from_invisible_list(window)
 }
 
 extern	void
-add_to_invisible_list(window)
-	Window	*window;
+add_to_invisible_list(Window *window)
 {
 	if ((window->next = invisible_list) != NULL)
 		invisible_list->prev = window;
@@ -558,9 +547,7 @@ add_to_invisible_list(window)
  * content of *v_window and *window instead of swapping pointers
  */
 static	void
-swap_channels_win_ptr(v_window, window)
-Window	*v_window,
-        *window;
+swap_channels_win_ptr(Window *v_window, Window *window)
 {
     int i;
     ChannelList	*chan;
@@ -630,9 +617,7 @@ Window	*v_window,
 /*static	void*/
 void
 /****************************************************************************/
-swap_window(v_window, window)
-	Window	*v_window;
-	Window	*window;
+swap_window(Window *v_window, Window *window)
 {
 	Window tmp, *prev, *next;
 	int	top, bottom, size;
@@ -710,9 +695,7 @@ swap_window(v_window, window)
  * means, of course, that the window will move on the screen as well 
  */
 static	void
-move_window(window, offset)
-	Window	*window;
-	int	offset;
+move_window(Window *window, int offset)
 {
 	Window	*tmp,
 	    *last;
@@ -769,9 +752,7 @@ move_window(window, offset)
  * changed as well 
  */
 static	void
-grow_window(window, offset)
-	Window	*window;
-	int	offset;
+grow_window(Window *window, int offset)
 {
 	Window	*other,
 	    *tmp;
@@ -841,9 +822,7 @@ grow_window(window, offset)
 /*
  * size_window: Set window size. See grow_window() for details.
  */
-static void size_window(window,newsize)
-Window *window;
-int newsize;
+static void size_window(Window *window, int newsize)
 {
     if (!window) window=curr_scr_win;
     grow_window(window,newsize-window->display_size);
@@ -938,8 +917,7 @@ message_from_level(int level)
  * pointers might become invalid.  
  */
 Window	*
-get_window_by_refnum(refnum)
-	u_int	refnum;
+get_window_by_refnum(u_int refnum)
 {
 	Window	*tmp;
 	int	flag = 1;
@@ -962,8 +940,7 @@ get_window_by_refnum(refnum)
  * window if a window exists with that level, null is returned otherwise. 
  */
 Window	*
-get_window_by_level(level)
-u_int level;
+get_window_by_level(u_int level)
 {
     Window *tmp;
     int flag=1;
@@ -980,8 +957,7 @@ u_int level;
  * the refnum is invalid, the current window is cleared. 
  */
 void
-clear_window_by_refnum(refnum)
-	u_int	refnum;
+clear_window_by_refnum(u_int refnum)
 {
 	Window	*tmp;
 
@@ -999,8 +975,7 @@ clear_window_by_refnum(refnum)
  * not dependant on a server.
  */
 static	void
-revamp_window_levels(window)
-	Window	*window;
+revamp_window_levels(Window *window)
 {
 	Window	*tmp;
 	int	flag = 1;
@@ -1027,9 +1002,7 @@ revamp_window_levels(window)
  * revamps the windows levels as well using revamp_window_levels() 
  */
 void
-set_level_by_refnum(refnum, level)
-	u_int	refnum;
-	int	level;
+set_level_by_refnum(u_int refnum, int level)
 {
 	Window	*tmp;
 
@@ -1045,9 +1018,7 @@ set_level_by_refnum(refnum, level)
  * channel if it is set 
  */
 void
-set_prompt_by_refnum(refnum, prompt)
-	u_int	refnum;
-	char	*prompt;
+set_prompt_by_refnum(u_int refnum, char *prompt)
 {
 	Window	*tmp;
 
@@ -1061,8 +1032,7 @@ set_prompt_by_refnum(refnum, prompt)
  * destination for messages.  Used by EXEC routines quite nicely 
  */
 void
-message_to(refnum)
-	u_int	refnum;
+message_to(u_int refnum)
 {
 	if (refnum)
 		to_window = get_window_by_refnum(refnum);
@@ -1076,7 +1046,7 @@ message_to(refnum)
  * the beginning of the list 
  */
 static	Window	*
-get_next_window()
+get_next_window(void)
 {
 	if (curr_scr_win && curr_scr_win->next)
 		return (curr_scr_win->next);
@@ -1090,7 +1060,7 @@ get_next_window()
  * list 
  */
 static	Window	*
-get_previous_window()
+get_previous_window(void)
 {
 	if (curr_scr_win && curr_scr_win->prev)
 		return (curr_scr_win->prev);
@@ -1106,8 +1076,7 @@ get_previous_window()
  * If not, a new current window is chosen from the window list 
  */
 void
-set_current_window(window)
-	Window	*window;
+set_current_window(Window *window)
 {
 	Window	*tmp;
 	unsigned int	refnum;
@@ -1144,9 +1113,7 @@ set_current_window(window)
  */
 
 void
-swap_last_window(key, ptr)
- 	u_int	key;
-	char *	ptr;
+swap_last_window(u_int key, char *ptr)
 {
 	if (invisible_list == (Window *) 0)
 	{
@@ -1163,9 +1130,7 @@ swap_last_window(key, ptr)
  * next_window: This switches the current window to the next visible window 
  */
 void
-next_window(key, ptr)
- 	u_int	key;
-	char *	ptr;
+next_window(u_int key, char *ptr)
 {
 	if (current_screen->visible_windows == 1)
 		return;
@@ -1179,9 +1144,7 @@ next_window(key, ptr)
  */
 
 void
-swap_next_window(key, ptr)
- 	u_int	key;
-	char *	ptr;
+swap_next_window(u_int key, char *ptr)
 {
 	int	flag;
 	Window	*tmp;
@@ -1221,9 +1184,7 @@ swap_next_window(key, ptr)
  * window 
  */
 void
-previous_window(key, ptr)
-	u_int	key;
-	char *	ptr;
+previous_window(u_int key, char *ptr)
 {
 	if (current_screen->visible_windows == 1)
 		return;
@@ -1237,9 +1198,7 @@ previous_window(key, ptr)
  */
 
 void
-swap_previous_window(key, ptr)
- 	u_int	key;
-	char *	ptr;
+swap_previous_window(u_int key, char *ptr)
 {
 	int	flag;
 	Window	*tmp;
@@ -1280,9 +1239,7 @@ swap_previous_window(key, ptr)
  */
 
 void
-back_window(key, ptr)
- 	u_int	key;
-	char *	ptr;
+back_window(u_int key, char *ptr)
 {
 	Window	*tmp;
 
@@ -1310,8 +1267,7 @@ back_window(key, ptr)
  * as the function value or null is returned if the window couldn't be added 
  */
 extern	Window	*
-add_to_window_list(new)
-	Window	*new;
+add_to_window_list(Window *new)
 {
 	Window	*biggest = (Window *) 0,
 		*tmp;
@@ -1392,8 +1348,7 @@ add_to_window_list(new)
  * a nice way 
  */
 static void
-remove_from_window_list(window)
-	Window	*window;
+remove_from_window_list(Window *window)
 {
 	Window	*other;
 
@@ -1555,8 +1510,7 @@ window_restore_server(int server)
  * XXX mrg this looks broken to me but i'm not sure.  blah.
  */
 static	void
-realloc_channels(window)
-	Window	*window;
+realloc_channels(Window *window)
 {
 	Window	*tmp;
 	int	flag = 1;
@@ -1599,8 +1553,7 @@ realloc_channels(window)
  * they will display correctly on the screen. 
  */
 void
-delete_window(window)
-	Window	*window;
+delete_window(Window *window)
 {
 	char	*tmp = (char *) 0;
 	char	buffer[BIG_BUFFER_SIZE+1];
@@ -1659,8 +1612,7 @@ delete_window(window)
  * free_bound_channels: This deletes the list of bound channels
  * for given window.
  */
-void free_bound_channels(window)
-Window *window;
+void free_bound_channels(Window *window)
 {
     struct channels *chan, *next;
 
@@ -1675,8 +1627,7 @@ Window *window;
  * cleanup_window: This deletes the given window.  It frees all data and
  * structures associated with the window.
  */
-void cleanup_window(window)
-Window *window;
+void cleanup_window(Window *window)
 {
     new_free(&window->status_line[0]);
     new_free(&window->status_line[1]);
@@ -1772,9 +1723,7 @@ unhold_windows(void)
  * only some of the changed portions are redrawn 
  */
 void
-update_window_status(window, refreshit)
-	Window	*window;
-	int	refreshit;
+update_window_status(Window *window, int refreshit)
 {
 	if (dumb || (!window->visible) || !status_update_flag || never_connected)
 		return;
@@ -1949,9 +1898,7 @@ is_current_channel(char *channel, int server, int delete)
 }
 
 extern	Window *
-is_bound(channel, server)
-	char	*channel;
-	int	server;
+is_bound(char *channel, int server)
 {
 	Win_Trav stuff;
 	Window *tmp;
@@ -1974,9 +1921,7 @@ is_bound(channel, server)
 }
 
 static void
-bind_channel(channel, window)
-	char	*channel;
-	Window	*window;
+bind_channel(char *channel, Window *window)
 {
 	Win_Trav stuff;
 	Window *tmp;
@@ -2062,9 +2007,7 @@ bind_channel(channel, window)
 }
 
 static void
-unbind_channel(channel, window)
-	char	*channel;
-	Window	*window;
+unbind_channel(char *channel, Window *window)
 {
 /**************************** PATCHED by Flier ******************************/
         struct channels *chan;
@@ -2291,8 +2234,7 @@ set_channel_by_refnum(unsigned int refnum, char *channel)
 
 /* get_channel_by_refnum: returns the current channel for window refnum */
 char	*
-get_channel_by_refnum(refnum)
-	u_int	refnum;
+get_channel_by_refnum(u_int refnum)
 {
 	Window	*tmp;
 
@@ -2317,8 +2259,7 @@ query_nick(void)
 
 /* get_prompt_by_refnum: returns the prompt for the given window refnum */
 char	*
-get_prompt_by_refnum(refnum)
-	u_int	refnum;
+get_prompt_by_refnum(u_int refnum)
 {
 	Window	*tmp;
 
@@ -2336,8 +2277,7 @@ get_prompt_by_refnum(refnum)
  * or current channel for the window 
  */
 char	*
-get_target_by_refnum(refnum)
-	u_int	refnum;
+get_target_by_refnum(u_int refnum)
 {
 	Window	*tmp;
 
@@ -2433,8 +2373,7 @@ irc_goto_window(int which)
  * windows to fill the entire screen 
  */
 static void
-hide_window(window)
-	Window	*window;
+hide_window(Window *window)
 {
 	if (current_screen->visible_windows == 1)
 	{
@@ -2481,10 +2420,7 @@ hide_other_windows(void)
 
 #define WIN_FORM "%%-4s %%-%u.%us %%-%u.%us  %%-%u.%us %%-9.9s %%-10.10s %%s%%s"
 static	void
-list_a_window(window, len, clen)
-	Window	*window;
-	int	len;
-	int	clen;
+list_a_window(Window *window, int len, int clen)
 {
 	char	tmp[10];
 	char	buffer[BIG_BUFFER_SIZE+1];
@@ -2546,8 +2482,7 @@ list_windows(void)
 
 /* show_window: This makes the given window visible.  */
 static	void
-show_window(window)
-	Window	*window;
+show_window(Window *window)
 {
 	if (window->visible)
 	{
@@ -2564,8 +2499,7 @@ show_window(window)
 /* push_window_by_refnum:  This pushes the given refnum onto the window stack */
 #ifndef LITE
 static	void
-push_window_by_refnum(refnum)
-	u_int	refnum;
+push_window_by_refnum(u_int refnum)
 {
 	WindowStack *new;
 
@@ -2689,10 +2623,7 @@ is_window_name_unique(char *name)
  * may be a comma separated list of nicks, channels, etc .
  */
 static	void
-add_nicks_by_refnum(refnum, str, add)
-	u_int	refnum;
-	char	*str;
-	int	add;
+add_nicks_by_refnum(u_int refnum, char *str, int add)
 {
 	Window	*tmp;
 	char	*ptr;
@@ -2753,8 +2684,7 @@ add_nicks_by_refnum(refnum, str, add)
  * name or null if no window matches 
  */
 Window	*
-get_window_by_name(name)
-	char	*name;
+get_window_by_name(char *name)
 {
 	Window	*tmp;
 	int	flag = 1;
@@ -2772,9 +2702,7 @@ get_window_by_name(name)
  * pointer to it 
  */
 static	Window	*
-get_window(name, args)
-	char	*name;
-	char	**args;
+get_window(char *name, char **args)
 {
 	char	*arg;
 	Window	*tmp;
@@ -2802,9 +2730,7 @@ get_window(name, args)
  * made invisible) 
  */
 static	Window	*
-get_invisible_window(name, args)
-	char	*name;
-	char	**args;
+get_invisible_window(char *name, char **args)
 {
 	char	*arg;
 	Window	*tmp;
@@ -3520,9 +3446,7 @@ number_of_windows(void)
 }
 
 void
-unstop_all_windows(key, ptr)
- 	u_int	key;
-	char *	ptr;
+unstop_all_windows(u_int key, char *ptr)
 {
 	Window	*tmp;
 
@@ -3541,11 +3465,7 @@ set_underline_video(int value)
 }
 
 void
-window_get_connected(window, arg, narg, args)
-	Window	*window;
-	char	*arg;
-	int	narg;
-	char	*args;
+window_get_connected(Window *window, char *arg, int narg, char *args)
 {
 	int	i,
 		port_num,
@@ -3646,8 +3566,7 @@ window_get_connected(window, arg, narg, args)
 }
 
 static	void
-win_list_channels(window)
-	Window	*window;
+win_list_channels(Window *window)
 {
 	ChannelList *tmp;
 	int	print_one = 0;
@@ -3671,8 +3590,7 @@ win_list_channels(window)
 
 /**************************** PATCHED by Flier ******************************/
 /* Try to find given window in window list */
-Window *FindWindowByPtr(wind)
-Window *wind;
+Window *FindWindowByPtr(Window *wind)
 {
     Window *tmp;
 

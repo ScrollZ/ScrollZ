@@ -8,6 +8,15 @@ Meaning of flags:
 
 ------------------------------------------------------------------------------
 
+ScrollZ
+
+    ! detection of non-blocking facility
+    ! lots of off by one string concatenation calls
+    ! compilation with modern compilers (previous commit missed bunch
+      of old style function definitions)
+
+------------------------------------------------------------------------------
+
 ScrollZ v2.4, 21.11.2021
 
     ! some potential memory leaks (patch by TrN, thanks)

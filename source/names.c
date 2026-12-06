@@ -105,8 +105,7 @@ void    remove_nick_from_hash _((ChannelList *, NickList *));
 /*static	void*/
 void
 /****************************************************************************/
-clear_channel(chan)
-	ChannelList *chan;
+clear_channel(ChannelList *chan)
 {
 	NickList *tmp,
 		*next;
@@ -131,9 +130,7 @@ clear_channel(chan)
  * we need this to deal with !channels.
  */
 static	int
-same_channel(channel, chan2)
-	ChannelList *channel;
-	char	*chan2;
+same_channel(ChannelList *channel, char *chan2)
 {
 	size_t	len, len2;
 
@@ -168,10 +165,7 @@ same_channel(channel, chan2)
 }
 
 extern	ChannelList *
-lookup_channel(channel, server, do_unlink)
-	char	*channel;
-	int	server;
-	int	do_unlink;
+lookup_channel(char *channel, int server, int do_unlink)
 {
  	ChannelList	*chan, *last = (ChannelList *) 0;
 
@@ -228,15 +222,7 @@ void rename_channel(char *old_channel, char *new_channel)
 void
 /**************************** Patched by Flier ******************************/
 /*add_channel(channel, server, connected, copy)*/
-add_channel(channel, server, connected, copy, key, nowho)
-/****************************************************************************/
-	char	*channel;
-	int	server;
-	int	connected;
-	ChannelList *copy;
-/**************************** Patched by Flier ******************************/
-	char	*key;
-	int	nowho;
+add_channel(char *channel, int server, int connected, ChannelList *copy, char *key, int nowho)
 /****************************************************************************/
 {
 	ChannelList *new;
@@ -462,9 +448,7 @@ add_channel(channel, server, connected, copy, key, nowho)
 
 /**************************** PATCHED by Flier ******************************/
 /* adds given nick to hash table */
-void add_nick_to_hash(chan,nick)
-ChannelList *chan;
-NickList *nick;
+void add_nick_to_hash(ChannelList *chan, NickList *nick)
 {
     int i=HashFunc(nick->nick);
     struct hashstr *hashnew;
@@ -495,15 +479,7 @@ add_to_channel(channel, nick, server, oper, voice)
 	int	server;
 	int	oper;
 	int	voice;*/
-ChannelList *add_to_channel(channel, nick, server, oper, halfop, voice, userhost,tmpchan)
-	char	*channel;
-	char	*nick;
-	int	server;
-	int	oper;
-	int	halfop;
-        int	voice;
-        char    *userhost;
-        ChannelList *tmpchan;
+ChannelList *add_to_channel(char *channel, char *nick, int server, int oper, int halfop, int voice, char *userhost, ChannelList *tmpchan)
 /****************************************************************************/
 {
 	NickList *new;
@@ -694,8 +670,7 @@ ChannelList *add_to_channel(channel, nick, server, oper, halfop, voice, userhost
 /*static	char	**/
 char	*
 /****************************************************************************/
-recreate_mode(chan)
-	ChannelList *chan;
+recreate_mode(ChannelList *chan)
 {
 	int	mode_pos = 0,
 		mode;
@@ -743,18 +718,7 @@ decifer_mode(mode_string, mode, chop, nicks, key)
 	NickList **nicks;
 	char	**key;*/
 static int
-decifer_mode(mode_string,modelen,mode,chop,nicks,key,chan,from,userhost,nethacks,servmodes)
-char	*mode_string;
-int     modelen;
-u_long	*mode;
-int	*chop;
-NickList **nicks;
-char	**key;
-ChannelList *chan;
-char    *from;
-char    *userhost;
-char    *nethacks;
-char    *servmodes;
+decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList **nicks, char **key, ChannelList *chan, char *from, char *userhost, char *nethacks, char *servmodes)
 /****************************************************************************/
 {
 	char	*limit = 0;
@@ -923,12 +887,12 @@ char    *servmodes;
 /**************************** PATCHED by Flier ******************************/
                         if (!the_key) the_key = empty_string;
                         if (check && isserver) {
-                            strmcat(servline, the_key, sizeof(servline));
-                            strmcat(servline, " ", sizeof(servline));
+                            strmcat(servline, the_key, sizeof(servline) - 1);
+                            strmcat(servline, " ", sizeof(servline) - 1);
                         }
                         if (check && chan->CompressModes) {
-                            strmcat(compline, the_key, sizeof(compline));
-                            strmcat(compline, " ", sizeof(compline));
+                            strmcat(compline, the_key, sizeof(compline) - 1);
+                            strmcat(compline, " ", sizeof(compline) - 1);
                         }
 /****************************************************************************/
 			break;
@@ -946,13 +910,13 @@ char    *servmodes;
 				limit_reset = 1;
 /**************************** PATCHED by Flier ******************************/
                         if (check && isserver && add) {
-                            strmcat(servline, limit, sizeof(servline));
-                            strmcat(servline, " ", sizeof(servline));
+                            strmcat(servline, limit, sizeof(servline) - 1);
+                            strmcat(servline, " ", sizeof(servline) - 1);
                         }
                         if (check && chan->CompressModes) {
                             if (add) {
-                                strmcat(compline, limit, sizeof(compline));
-                                strmcat(compline, " ", sizeof(compline));
+                                strmcat(compline, limit, sizeof(compline) - 1);
+                                strmcat(compline, " ", sizeof(compline) - 1);
                             }
                         }
 /****************************************************************************/
@@ -993,8 +957,8 @@ char    *servmodes;
                                         *compmodeadd ++= *mode_string;
                                         compmodelen++;
                                     }
-				    strmcat(compline, person, sizeof(compline));
-				    strmcat(compline, " ", sizeof(compline));
+				    strmcat(compline, person, sizeof(compline) - 1);
+				    strmcat(compline, " ", sizeof(compline) - 1);
 				}
 			}
 			if (isserver) {
@@ -1011,8 +975,8 @@ char    *servmodes;
                                     *servmodeadd ++= *mode_string;
                                     servmodeslen++;
                                 }
-				strmcat(servline, person, sizeof(servline));
-				strmcat(servline, " ", sizeof(servline));
+				strmcat(servline, person, sizeof(servline) - 1);
+				strmcat(servline, " ", sizeof(servline) - 1);
 			    }
                         }
 			if (ThisNick) {
@@ -1027,8 +991,8 @@ char    *servmodes;
 			if (isserver) {
 				if (add) {
 					chan->servplush++;
-					strmcat(servline, person, sizeof(servline));
-					strmcat(servline, " ", sizeof(servline));
+					strmcat(servline, person, sizeof(servline) - 1);
+					strmcat(servline, " ", sizeof(servline) - 1);
 				} else chan->servminush++;
 			}
 			if (add) chan->plush++;
@@ -1083,18 +1047,18 @@ char    *servmodes;
                                         *servmodeadd ++= *mode_string;
                                         servmodeslen++;
                                     }
-                                    strmcat(servline, person, sizeof(servline));
-                                    strmcat(servline, " ", sizeof(servline));
+                                    strmcat(servline, person, sizeof(servline) - 1);
+                                    strmcat(servline, " ", sizeof(servline) - 1);
                                 }
                                 else {
                                     if (chan->NHProt && chan->FriendList) {
                                         if (!(ThisNick && ThisNick->frlist && ThisNick->frlist->privs)) {
-                                            strmcat(nhdeop, " -o ", sizeof(nhdeop));
-                                            strmcat(nhdeop, person, sizeof(nhdeop));
+                                            strmcat(nhdeop, " -o ", sizeof(nhdeop) - 1);
+                                            strmcat(nhdeop, person, sizeof(nhdeop) - 1);
                                         }
                                     }
-                                    strmcat(nethackbuf, person, sizeof(nethackbuf));
-                                    strmcat(nethackbuf, " ", sizeof(nethackbuf));
+                                    strmcat(nethackbuf, person, sizeof(nethackbuf) - 1);
+                                    strmcat(nethackbuf, " ", sizeof(nethackbuf) - 1);
                                 }
                                 if (add) chan->servpluso++;
                                 else chan->servminuso++;
@@ -1114,8 +1078,8 @@ char    *servmodes;
                                         *compmodeadd ++= *mode_string;
                                         compmodelen++;
                                     }
-                                    strmcat(compline, person, sizeof(compline));
-                                    strmcat(compline, " ", sizeof(compline));
+                                    strmcat(compline, person, sizeof(compline) - 1);
+                                    strmcat(compline, " ", sizeof(compline) - 1);
                                 }
                             }
                             if (add) {
@@ -1127,9 +1091,9 @@ char    *servmodes;
                                             (!ThisNick->frlist || !((ThisNick->frlist->privs) & (FLOP | FLAUTOOP | FLINSTANT))) &&
                                             my_stricmp(mynick, ThisNick->nick))) {
                                         count++;
-                                        strmcat(modebuf, "-o", sizeof(modebuf));
-                                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                        strmcat(tmpbufmode, ThisNick->nick, sizeof(tmpbufmode));
+                                        strmcat(modebuf, "-o", sizeof(modebuf) - 1);
+                                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                        strmcat(tmpbufmode, ThisNick->nick, sizeof(tmpbufmode) - 1);
                                     }
                                 }
                             }
@@ -1148,9 +1112,9 @@ char    *servmodes;
                                                     ThisNick->nick, ThisNick->userhost,
                                                     chan->channel, from);
                                             if (!isserver) {
-                                                strmcat(tmpbuf, " (", sizeof(tmpbuf));
-                                                strmcat(tmpbuf, userhost, sizeof(tmpbuf));
-                                                strmcat(tmpbuf, ")", sizeof(tmpbuf));
+                                                strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
+                                                strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
+                                                strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
                                             }
                                             if (away_set || LogOn) AwaySave(tmpbuf, SAVEPROT);
                                             if (chan && chan->ChanLog) ChannelLogSave(tmpbuf, chan);
@@ -1158,9 +1122,9 @@ char    *servmodes;
                                         if (*chop & CHAN_CHOP) {
                                             if (!isserver && (privs & FLGOD) && !(isprot & FLGOD)) {
                                                 count++;
-                                                strmcat(modebuf, "-o", sizeof(modebuf));
-                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                                strmcat(tmpbufmode, from, sizeof(tmpbufmode));
+                                                strmcat(modebuf, "-o", sizeof(modebuf) - 1);
+                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                                strmcat(tmpbufmode, from, sizeof(tmpbufmode) - 1);
                                                 deopped = 1;
                                             }
                                             if (count == max) {
@@ -1173,13 +1137,13 @@ char    *servmodes;
                                             }
                                             if ((privs & FLGOD) || ((privs & FLPROT) && !(isprot & FLGOD))) {
                                                 count++;
-                                                strmcat(modebuf, "+o", sizeof(modebuf));
-                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                                strmcat(tmpbufmode, ThisNick->nick, sizeof(tmpbufmode));
+                                                strmcat(modebuf, "+o", sizeof(modebuf) - 1);
+                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                                strmcat(tmpbufmode, ThisNick->nick, sizeof(tmpbufmode) - 1);
                                             }
                                         }
-                                        if (*lastdeop) strmcat(lastdeop, ",", sizeof(lastdeop));
-                                        strmcat(lastdeop, ThisNick->nick, sizeof(lastdeop));
+                                        if (*lastdeop) strmcat(lastdeop, ",", sizeof(lastdeop) - 1);
+                                        strmcat(lastdeop, ThisNick->nick, sizeof(lastdeop) - 1);
                                     }
                                 }
                             }
@@ -1233,8 +1197,8 @@ char    *servmodes;
                         ThisNick = find_in_hash(chan, person);
                         if (!person) person = empty_string;
                         if (check && isserver) {
-                            strmcat(servline, person, sizeof(servline));
-                            strmcat(servline, " ", sizeof(servline));
+                            strmcat(servline, person, sizeof(servline) - 1);
+                            strmcat(servline, " ", sizeof(servline) - 1);
                         }
                         if (check && chan->CompressModes && ThisNick) {
                             if ((add && !(ThisNick->hasvoice)) ||
@@ -1251,8 +1215,8 @@ char    *servmodes;
                                     *compmodeadd ++= *mode_string;
                                     compmodelen++;
                                 }
-                                strmcat(compline, person, sizeof(compline));
-                                strmcat(compline, " ", sizeof(compline));
+                                strmcat(compline, person, sizeof(compline) - 1);
+                                strmcat(compline, " ", sizeof(compline) - 1);
                             }
                         }
                         if (ThisNick) {
@@ -1265,8 +1229,8 @@ char    *servmodes;
                                 !CheckChannel(lastvoice, ThisNick->nick)) {
                                 send_to_server("MODE %s +v %s", chan->channel,
                                                ThisNick->nick);
-                                if (*lastdeop) strmcat(lastvoice, ",", sizeof(lastvoice));
-                                strmcat(lastvoice, ThisNick->nick, sizeof(lastvoice));
+                                if (*lastdeop) strmcat(lastvoice, ",", sizeof(lastvoice) - 1);
+                                strmcat(lastvoice, ThisNick->nick, sizeof(lastvoice) - 1);
                             }
                         }
 			break;
@@ -1284,8 +1248,8 @@ char    *servmodes;
                                 else tmpjoiner->minusb++;
                             }
                             if (isserver) {
-                                strmcat(servline, person, sizeof(servline));
-                                strmcat(servline, " ", sizeof(servline));
+                                strmcat(servline, person, sizeof(servline) - 1);
+                                strmcat(servline, " ", sizeof(servline) - 1);
                                 if (!exception) {
                                     if (add) chan->servplusb++;
                                     else chan->servminusb++;
@@ -1308,8 +1272,8 @@ char    *servmodes;
                                             *compmodeadd ++= *mode_string;
                                             compmodelen++;
                                         }
-                                        strmcat(compline, person, sizeof(compline));
-                                        strmcat(compline, " ", sizeof(compline));
+                                        strmcat(compline, person, sizeof(compline) - 1);
+                                        strmcat(compline, " ", sizeof(compline) - 1);
                                     }
                                 }
                                 if (!exception && !isitme && chan->FriendList) {
@@ -1326,9 +1290,9 @@ char    *servmodes;
                                                     if (!deopped && !(isprot & FLGOD) &&
                                                         !isserver && (privs & FLGOD)) {
                                                         count++;
-                                                        strmcat(modebuf, "-o", sizeof(modebuf));
-                                                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                                        strmcat(tmpbufmode, from, sizeof(tmpbufmode));
+                                                        strmcat(modebuf, "-o", sizeof(modebuf) - 1);
+                                                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                                        strmcat(tmpbufmode, from, sizeof(tmpbufmode) - 1);
                                                         deopped = 1;
                                                     }
                                                     if (count == max) {
@@ -1343,9 +1307,9 @@ char    *servmodes;
                                                     if ((privs & FLGOD) ||
                                                         ((privs & FLPROT) && !(isprot & FLGOD))) {
                                                         count++;
-                                                        strmcat(modebuf, "-b", sizeof(tmpbuf));
-                                                        strmcat(tmpbufmode, " ", sizeof(tmpbuf));
-                                                        strmcat(tmpbufmode, person, sizeof(tmpbuf));
+                                                        strmcat(modebuf, "-b", sizeof(tmpbuf) - 1);
+                                                        strmcat(tmpbufmode, " ", sizeof(tmpbuf) - 1);
+                                                        strmcat(tmpbufmode, person, sizeof(tmpbuf) - 1);
                                                     }
                                                 }
                                                 if (away_set || LogOn || (chan && chan->ChanLog)) {
@@ -1353,9 +1317,9 @@ char    *servmodes;
                                                             bold, bold, person,
                                                             chan->channel, from);
                                                     if (!isserver) {
-                                                        strmcat(tmpbuf, " (", sizeof(tmpbuf));
-                                                        strmcat(tmpbuf, userhost, sizeof(tmpbuf));
-                                                        strmcat(tmpbuf, ")", sizeof(tmpbuf));
+                                                        strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
+                                                        strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
+                                                        strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
                                                     }
                                                     if (away_set || LogOn) AwaySave(tmpbuf, SAVEPROT);
                                                     if (chan && chan->ChanLog) ChannelLogSave(tmpbuf, chan);
@@ -1395,9 +1359,9 @@ char    *servmodes;
                                                     if (wild_match(person, tmpbuf)) {
                                                         if (*chop & CHAN_CHOP) {
                                                             count++;
-                                                            strmcat(modebuf, "-b", sizeof(modebuf));
-                                                            strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                                            strmcat(tmpbufmode, person, sizeof(tmpbufmode));
+                                                            strmcat(modebuf, "-b", sizeof(modebuf) - 1);
+                                                            strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                                            strmcat(tmpbufmode, person, sizeof(tmpbufmode) - 1);
                                                             if (count == max) {
                                                                 send_to_server("MODE %s %s %s",
                                                                                chan->channel,
@@ -1410,9 +1374,9 @@ char    *servmodes;
                                                             if (!deopped && !isprot && !isserver &&
                                                                 (privs & FLGOD)) {
                                                                 count++;
-                                                                strmcat(modebuf, "-o", sizeof(modebuf));
-                                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                                                                strmcat(tmpbufmode, from, sizeof(tmpbufmode));
+                                                                strmcat(modebuf, "-o", sizeof(modebuf) - 1);
+                                                                strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                                                                strmcat(tmpbufmode, from, sizeof(tmpbufmode) - 1);
                                                             }
                                                             deopped = 1;
                                                         }
@@ -1422,9 +1386,9 @@ char    *servmodes;
                                                                     bold, bold, person,
                                                                     chan->channel, from);
                                                             if (!isserver) {
-                                                                strmcat(tmpbuf, " (", sizeof(tmpbuf));
-                                                                strmcat(tmpbuf, userhost, sizeof(tmpbuf));
-                                                                strmcat(tmpbuf, ")", sizeof(tmpbuf));
+                                                                strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
+                                                                strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
+                                                                strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
                                                             }
                                                             if (away_set || LogOn) AwaySave(tmpbuf, SAVEPROT);
                                                             if (chan && chan->ChanLog)
@@ -1455,8 +1419,8 @@ char    *servmodes;
                                             *compmodeadd ++= *mode_string;
                                             compmodelen++;
                                         }
-                                        strmcat(compline, person, sizeof(compline));
-                                        strmcat(compline, " ", sizeof(compline));
+                                        strmcat(compline, person, sizeof(compline) - 1);
+                                        strmcat(compline, " ", sizeof(compline) - 1);
                                     }
                                 }
                             }
@@ -1474,8 +1438,8 @@ char    *servmodes;
   			/*(void) next_arg(rest, &rest);*/
   			arg = next_arg(rest, &rest);
                         if (arg && check && chan->CompressModes) {
-                            strmcat(compline, arg, sizeof(compline));
-                            strmcat(compline, " ", sizeof(compline));
+                            strmcat(compline, arg, sizeof(compline) - 1);
+                            strmcat(compline, " ", sizeof(compline) - 1);
                         }
 /****************************************************************************/
   			break;
@@ -1512,9 +1476,9 @@ char    *servmodes;
                 if (!(tmpjoiner->deopp)) {
                     if (!deopped && !isserver && (*chop & CHAN_CHOP)) {
                         count++;
-                        strmcat(modebuf, "-o", sizeof(modebuf));
-                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode));
-                        strmcat(tmpbufmode, from, sizeof(tmpbufmode));
+                        strmcat(modebuf, "-o", sizeof(modebuf) - 1);
+                        strmcat(tmpbufmode, " ", sizeof(tmpbufmode) - 1);
+                        strmcat(tmpbufmode, from, sizeof(tmpbufmode) - 1);
                     }
                     deopped = 1;
 #ifdef WANTANSI
@@ -1529,9 +1493,9 @@ char    *servmodes;
                     say("%s", tmpbuf);
                     if (away_set || LogOn || (chan && chan->ChanLog)) {
                         if (!isserver) {
-                            strmcat(tmpbuf, " (", sizeof(tmpbuf));
-                            strmcat(tmpbuf, userhost, sizeof(tmpbuf));
-                            strmcat(tmpbuf, ")", sizeof(tmpbuf));
+                            strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
+                            strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
+                            strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
                         }
                         if (away_set || LogOn) AwaySave(tmpbuf, SAVEMASS);
                         if (chan && chan->ChanLog) ChannelLogSave(tmpbuf, chan);
@@ -1558,9 +1522,9 @@ char    *servmodes;
                         snprintf(tmpbuf, sizeof(tmpbuf), "%cDeop flood%c detected on %s by %s",
                                 bold, bold, chan->channel, from);
                         if (!isserver) {
-                            strmcat(tmpbuf, " (", sizeof(tmpbuf));
-                            strmcat(tmpbuf, userhost, sizeof(tmpbuf));
-                            strmcat(tmpbuf, ")", sizeof(tmpbuf));
+                            strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
+                            strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
+                            strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
                         }
                         if (away_set || LogOn) AwaySave(tmpbuf, SAVEMASS);
                         if (chan && chan->ChanLog) ChannelLogSave(tmpbuf, chan);
@@ -1577,8 +1541,8 @@ char    *servmodes;
             *servmodeadd = '\0';
             if (*servmodes) {
                 if (*servline) {
-                    strmcat(servmodes, " ", sizeof(servline));
-                    strmcat(servmodes, servline, sizeof(servline));
+                    strmcat(servmodes, " ", sizeof(servline) - 1);
+                    strmcat(servmodes, servline, sizeof(servline) - 1);
                 }
                 if (servmodes[strlen(servmodes) - 1] == ' ')
                     servmodes[strlen(servmodes) - 1] = '\0';
@@ -1629,16 +1593,7 @@ void
 	char	*channel;
 	int	server;
 	char	*mode;*/
-update_channel_mode(channel,server,mode,modelen,from,userhost,nethacks,servmodes,tmpchan)
-char *channel;
-int   server;
-char *mode;
-int  modelen;
-char *from;
-char *userhost;
-char *nethacks;
-char *servmodes;
-ChannelList *tmpchan;
+update_channel_mode(char *channel, int server, char *mode, int modelen, char *from, char *userhost, char *nethacks, char *servmodes, ChannelList *tmpchan)
 /****************************************************************************/
 {
 	ChannelList *tmp;
@@ -1671,8 +1626,7 @@ is_channel_mode(char *channel, int mode, int server_index)
 }
 
 static	void
-free_channel(channel)
-	ChannelList **channel;
+free_channel(ChannelList **channel)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*clear_channel(*channel);
@@ -1789,9 +1743,7 @@ PurgeChannel(char *channel, int server)
 }
 
 /* removes given nick's entry from hash table */
-void remove_nick_from_hash(chan,tmp)
-ChannelList *chan;
-NickList *tmp;
+void remove_nick_from_hash(ChannelList *chan, NickList *tmp)
 {
     int i=HashFunc(tmp->nick);
     struct hashstr *tmphash;
@@ -1979,8 +1931,7 @@ has_voice(char *channel, char *nick, int server)
 }
 
 static	void
-show_channel(chan)
-	ChannelList *chan;
+show_channel(ChannelList *chan)
 {
 	NickList *tmp;
 	int	buffer_len,
@@ -2280,10 +2231,7 @@ get_channel_oper(char *channel, int server)
 }
 
 extern	void
-set_channel_window(window, channel, server)
-	Window	*window;
-	char	*channel;
-	int	server;
+set_channel_window(Window *window, char *channel, int server)
 {
 	ChannelList	*tmp;
 
@@ -2298,8 +2246,7 @@ set_channel_window(window, channel, server)
 }
 
 extern	char	*
-create_channel_list(window)
-	Window	*window;
+create_channel_list(Window *window)
 {
 	ChannelList	*tmp;
 	char	*value = (char *) 0;
@@ -2311,8 +2258,8 @@ create_channel_list(window)
 /**************************** Patched by Flier ******************************/
 		/*strcat(buffer, tmp->channel);
 		strcat(buffer, " ");*/
-		strmcat(buffer, tmp->channel, sizeof(buffer));
-		strmcat(buffer, " ", sizeof(buffer));
+		strmcat(buffer, tmp->channel, sizeof(buffer) - 1);
+		strmcat(buffer, " ", sizeof(buffer) - 1);
 /****************************************************************************/
 	}
 	malloc_strcpy(&value, buffer);

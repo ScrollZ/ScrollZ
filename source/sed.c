@@ -41,10 +41,7 @@ static	int	sed_decrypt_str _((crypt_key *, u_char **, int *));
  * these are the old, broken crypt functions.  "cast.c" includes
  */
 static	int
-sed_encrypt_str(key, str, len)
-	crypt_key	*key;
-	u_char	**str;
-	int	*len;
+sed_encrypt_str(crypt_key *key, u_char **str, int *len)
 {
 	int	key_len,
 		key_pos,
@@ -68,10 +65,7 @@ sed_encrypt_str(key, str, len)
 }
 
 static	int
-sed_decrypt_str(key, str, len)
-	crypt_key	*key;
-	u_char	**str;
-	int	*len;
+sed_decrypt_str(crypt_key *key, u_char **str, int *len)
 {
 	int	key_len,
 		key_pos,

@@ -1414,11 +1414,7 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
             if (errorstr && *errorstr) malloc_strcat(errorstr, ", "); \
             malloc_strcat(errorstr, string); \
         }
-int CheckCertValidityGnuTLS(servername, certstatus, session, errorstr)
-char *servername;
-int certstatus;
-gnutls_session_t session;
-char **errorstr;
+int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t session, char **errorstr)
 {
     SZCERTCHK(certstatus, GNUTLS_CERT_INVALID, "certificate is not trusted")
     SZCERTCHK(certstatus, GNUTLS_CERT_REVOKED, "certificate has been revoked")
@@ -1604,7 +1600,7 @@ login_to_server(int server)
             gnutls_credentials_set(server_list[server].session, GNUTLS_CRD_CERTIFICATE,
                                    server_list[server].xcred);
             gnutls_transport_set_ptr(server_list[server].session,
-                                     (gnutls_transport_ptr_t) server_list[server].read);
+                                     (gnutls_transport_ptr_t) (long) server_list[server].read);
             gnutls_handshake(server_list[server].session);
 
             err = gnutls_certificate_verify_peers2(server_list[server].session,
@@ -2457,8 +2453,7 @@ get_server_nickname(int server_index)
 
 /* get_server_qhead - get the head of the whois queue */
 WhoisQueue *
-get_server_qhead(server_index)
-	int	server_index;
+get_server_qhead(int server_index)
 {
     if (server_index != -1)
 /**************************** PATCHED by Flier ******************************/
@@ -2475,8 +2470,7 @@ get_server_qhead(server_index)
 
 /* get_server_whois_stuff */
 WhoisStuff *
-get_server_whois_stuff(server_index)
-	int	server_index;
+get_server_whois_stuff(int server_index)
 {
 	if (server_index == -1 || !is_server_ok(server_index))
 		server_index = primary_server;
@@ -2485,8 +2479,7 @@ get_server_whois_stuff(server_index)
 
 /* get_server_qtail - get the tail of the whois queue */
 WhoisQueue *
-get_server_qtail(server_index)
-	int	server_index;
+get_server_qtail(int server_index)
 {
     if (server_index != -1)
 /**************************** PATCHED by Flier ******************************/
@@ -2505,9 +2498,7 @@ get_server_qtail(server_index)
 
 /* set_server_qhead - set the head of the whois queue */
 void
-set_server_qhead(server_index, value)
-	int	server_index;
-	WhoisQueue *value;
+set_server_qhead(int server_index, WhoisQueue *value)
 {
     if (server_index != -1)
 /**************************** PATCHED by Flier ******************************/
@@ -2524,9 +2515,7 @@ set_server_qhead(server_index, value)
 
 /* set_server_qtail - set the tail of the whois queue */
 void
-set_server_qtail(server_index, value)
-	int	server_index;
-	WhoisQueue *value;
+set_server_qtail(int server_index, WhoisQueue *value)
 {
     if (server_index != -1)
 /**************************** PATCHED by Flier ******************************/
@@ -2789,8 +2778,8 @@ create_server_list(void)
 /**************************** Patched by Flier ******************************/
 			/*strcat(buffer, get_server_itsname(i));
 			strcat(buffer, " ");*/
-			strmcat(buffer, get_server_itsname(i), sizeof(buffer));
-			strmcat(buffer, " ", sizeof(buffer));
+			strmcat(buffer, get_server_itsname(i), BIG_BUFFER_SIZE);
+			strmcat(buffer, " ", BIG_BUFFER_SIZE);
 /****************************************************************************/
 		}
 	malloc_strcpy(&value, buffer);

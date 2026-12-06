@@ -694,13 +694,15 @@ precode='#include <sys/types.h>
 #include <sys/ioctl.h>
 #include <sys/file.h>
 #include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
 
-alarmed()
+void alarmed(int signum)
 {
 	exit(1);
 }
 
-main()
+int main()
 {
 	char b[12], x[32];
 	int f, l = sizeof(x);

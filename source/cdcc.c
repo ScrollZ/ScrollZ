@@ -577,7 +577,7 @@ static void showdccsmcommand(int type)
                 if (completed) {
                     if (LongStatus) {
                         strmcpy(tmpbuf1,"\026    ",sizeof(tmpbuf1));
-                        for (i=1;i<7;i++) strmcat(tmpbuf1,"          ",sizeof(tmpbuf1));
+                        for (i=1;i<7;i++) strmcat(tmpbuf1,"          ",sizeof(tmpbuf1) - 1);
                         snprintf(tmpbuf2,sizeof(tmpbuf2),"%3d%%  (%ld of %ld bytes)",fills,completed,
                                 (long) Client->filesize);
                         fills=(fills+1)*63/100;
@@ -612,10 +612,10 @@ static void showdccsmcommand(int type)
                         fills=((fills+3)*BARSIZE)/100;
                         if (highascii) *tmpbuf1='\0';
                         else strmcpy(tmpbuf1,"\026",sizeof(tmpbuf1));
-                        for (i=0;i<fills;i++) strmcat(tmpbuf1,fillchar,sizeof(tmpbuf1));
-                        if (!highascii) strmcat(tmpbuf1,"\026",sizeof(tmpbuf1));
-                        for (;i<BARSIZE;i++) strmcat(tmpbuf1,emptychar,sizeof(tmpbuf1));
-                        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+                        for (i=0;i<fills;i++) strmcat(tmpbuf1,fillchar,sizeof(tmpbuf1) - 1);
+                        if (!highascii) strmcat(tmpbuf1,"\026",sizeof(tmpbuf1) - 1);
+                        for (;i<BARSIZE;i++) strmcat(tmpbuf1,emptychar,sizeof(tmpbuf1) - 1);
+                        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
                     }
                     strmcpy(tmpbuf2,"    N/A",sizeof(tmpbuf2));
                     flags=Client->flags;
@@ -915,10 +915,7 @@ static void sendplist(char *text)
 }
 
 /* Does actual plist */
-static void doplist(tmpchan,current,chan)
-char *tmpchan;
-int current;
-ChannelList *chan;
+static void doplist(char *tmpchan, int current, ChannelList *chan)
 {
     int count;
     int delay=-1;
@@ -972,9 +969,9 @@ ChannelList *chan;
                             tmp->totalbytes/(1024.0*mult),byteschar);
                     if (tmp->minspeed>0.0) {
                         snprintf(tmpbuf2,sizeof(tmpbuf2),"/min %.2f kB/s",tmp->minspeed);
-                        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1));
+                        strmcat(tmpbuf1,tmpbuf2,sizeof(tmpbuf1) - 1);
                     }
-                    strmcat(tmpbuf1,"]",sizeof(tmpbuf1));
+                    strmcat(tmpbuf1,"]",sizeof(tmpbuf1) - 1);
                     timercmd("FTIMER",tmpbuf1,(char *) func);
                     if ((tmp->next || chan->next) && !(number%3)) delay+=LIST_DELAY;
                 }
@@ -1032,10 +1029,7 @@ static void plistmcommand(char *line)
 }
 
 /* Does actual notice */
-static void donotice(tmpchan,current,chan)
-char *tmpchan;
-int current;
-ChannelList *chan;
+static void donotice(char *tmpchan, int current, ChannelList *chan)
 {
     int count;
     int oldserver;
@@ -1985,8 +1979,8 @@ static int SeedFiles(char *line, int error)
     else {
         if (CdccUlDir) strmcpy(tmpbuf1,CdccUlDir,sizeof(tmpbuf1));
         else getcwd(tmpbuf1,sizeof(tmpbuf1)-1);
-        strmcat(tmpbuf1,"/",sizeof(tmpbuf1));
-        strmcat(tmpbuf1,file,sizeof(tmpbuf1));
+        strmcat(tmpbuf1,"/",sizeof(tmpbuf1) - 1);
+        strmcat(tmpbuf1,file,sizeof(tmpbuf1) - 1);
     }
     rest=rindex(tmpbuf1,'/');
     if (rest==tmpbuf1) rest++;
@@ -2008,8 +2002,8 @@ static int SeedFiles(char *line, int error)
             float fsize;
 
             strmcpy(tmpbuf3,tmpbuf1,mybufsize/2);
-            strmcat(tmpbuf3,"/",mybufsize/2);
-            strmcat(tmpbuf3,tmpbuf2,mybufsize/2);
+            strmcat(tmpbuf3,"/",sizeof(tmpbuf3) - 1);
+            strmcat(tmpbuf3,tmpbuf2,sizeof(tmpbuf3) - 1);
             tmpstat.st_mode=0;
             size=stat(tmpbuf3,&tmpstat);
             if (tmpstat.st_mode & S_IFDIR) {
@@ -2071,15 +2065,15 @@ static int AddFiles2List(char *line)
 #endif
         for (tmpfile=files;tmpfile;tmpfile=tmpfile->next) {
 #ifdef WANTANSI
-            strmcat(tmpbuf,CmdsColors[COLCDCC].color5,sizeof(tmpbuf));
+            strmcat(tmpbuf,CmdsColors[COLCDCC].color5,sizeof(tmpbuf) - 1);
 #endif
-            strmcat(tmpbuf,tmpfile->file,sizeof(tmpbuf));
-            if (tmpfile->next) strmcat(tmpbuf," ",sizeof(tmpbuf));
+            strmcat(tmpbuf,tmpfile->file,sizeof(tmpbuf) - 1);
+            if (tmpfile->next) strmcat(tmpbuf," ",sizeof(tmpbuf) - 1);
             else {
 #ifdef WANTANSI
-                strmcat(tmpbuf,Colors[COLOFF],sizeof(tmpbuf));
+                strmcat(tmpbuf,Colors[COLOFF],sizeof(tmpbuf) - 1);
 #endif
-                strmcat(tmpbuf,")",sizeof(tmpbuf));
+                strmcat(tmpbuf,")",sizeof(tmpbuf) - 1);
             }
             if (strlen(tmpbuf)>mybufsize*2-mybufsize/4) {
                 say("%s",tmpbuf);
@@ -2320,7 +2314,7 @@ void CheckCdcc(char *nick, char *args, char *to, int msg)
             CmdsColors[COLCDCC].color1,nick,Colors[COLOFF],tmpbuf2);
     if (to && is_channel(to)) {
         snprintf(tmpbuf3,sizeof(tmpbuf3)," to %s%s%s",CmdsColors[COLCDCC].color6,to,Colors[COLOFF]);
-        strmcat(tmpbuf4,tmpbuf3,sizeof(tmpbuf4));
+        strmcat(tmpbuf4,tmpbuf3,sizeof(tmpbuf4) - 1);
     }
 #else
     snprintf(tmpbuf4,sizeof(tmpbuf4),"Cdcc%s request received from %s (%s)",args,nick,FromUserHost);
@@ -2328,12 +2322,12 @@ void CheckCdcc(char *nick, char *args, char *to, int msg)
         char buf[mybufsize];
 
         snprintf(buf,sizeof(buf)," to %s",to);
-        strmcat(tmpbuf4,buf,sizeof(tmpbuf4));
+        strmcat(tmpbuf4,buf,sizeof(tmpbuf4) - 1);
     }
 #endif
     if (away_set || LogOn) AwaySave(tmpbuf4,SAVECTCP);
     if (Security && !(level&FLCDCC)) {
-        strmcat(tmpbuf4,", no access",sizeof(tmpbuf4));
+        strmcat(tmpbuf4,", no access",sizeof(tmpbuf4) - 1);
         if (!CTCPCloaking)
             send_to_server("NOTICE %s :You do not have access...  -ScrollZ-",nick);
         say("%s",tmpbuf4);
@@ -2580,8 +2574,8 @@ static void sendcommand(char *from, char *args, int resend, int level)
                     window_display=display;
                     if (packsent) {
                         snprintf(tmpbuf1,sizeof(tmpbuf1),"%d",packcount);
-                        if (*tmpbuf3) strmcat(tmpbuf3,",",sizeof(tmpbuf3));
-                        strmcat(tmpbuf3,tmpbuf1,sizeof(tmpbuf3));
+                        if (*tmpbuf3) strmcat(tmpbuf3,",",sizeof(tmpbuf3) - 1);
+                        strmcat(tmpbuf3,tmpbuf1,sizeof(tmpbuf3) - 1);
                     }
                 }
                 packcount++;
@@ -2814,9 +2808,7 @@ void CheckCdccTimers(void)
 /**********************************************************************
 * CheckDCCSpeed:         Checks the pending DCC speed                 *
 ***********************************************************************/
-void CheckDCCSpeed(Client,timenow)
-DCC_list *Client;
-time_t timenow;
+void CheckDCCSpeed(DCC_list *Client, time_t timenow)
 {
     int    oldserver;
     float  rate=-1.0;
@@ -2869,10 +2861,7 @@ time_t timenow;
 /**********************************************************************
 * AddToQueue:            Adds file to queue                           *
 ***********************************************************************/
-static int AddToQueue(tmpfile,nick,flag)
-Files *tmpfile;
-char  *nick;
-int   flag;
+static int AddToQueue(Files *tmpfile, char *nick, int flag)
 {
     int count=0;
     char *spath;

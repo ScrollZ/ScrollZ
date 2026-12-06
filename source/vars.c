@@ -855,9 +855,7 @@ say("         immediately /SET NOVICE ON and find out more information.");
  * pointer in such a way that they can be loaded in using LOAD or the -l switch 
  */
 void
-save_variables(fp, do_all)
-	FILE	*fp;
-	int	do_all;
+save_variables(FILE *fp, int do_all)
 {
 	IrcVariable *var;
 

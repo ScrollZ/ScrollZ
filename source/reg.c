@@ -48,9 +48,7 @@ u_char lower_tab[256] =
  */
 
 static	int
-_wild_match(mask, string)
-	u_char	*mask,
-		*string;
+_wild_match(u_char *mask, u_char *string)
 {
 	u_char	*m = mask,
 		*n = string,

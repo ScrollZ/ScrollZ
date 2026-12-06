@@ -135,8 +135,7 @@ whois_type_head(int server_index)
 }
 
 static	void (*
-whois_func_head (server_index)) _((WhoisStuff *, char *, char *))
- 	int	server_index;
+whois_func_head (int server_index)) _((WhoisStuff *, char *, char *))
 {
 	if ((WQ_head = (WhoisQueue *) get_server_qhead(server_index)) != NULL)
 		return (WQ_head->func);
@@ -151,8 +150,7 @@ whois_func_head (server_index)) _((WhoisStuff *, char *, char *))
  * the calling routine 
  */
 static	WhoisQueue *
-remove_from_whois_queue(server_index)
-int	server_index;
+remove_from_whois_queue(int server_index)
 {
 	WhoisQueue *new;
 
@@ -1164,10 +1162,7 @@ if (!from)
  * user@hostname format 
  */
 void
-whois_ignore_msgs(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_ignore_msgs(WhoisStuff *stuff, char *nick, char *text)
 {
 	char	*ptr;
 	int	level;
@@ -1239,10 +1234,7 @@ whois_ignore_msgs(stuff, nick, text)
 
 /*ARGSUSED*/
 void
-whois_nickname(stuff,nick,text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_nickname(WhoisStuff *stuff, char *nick, char *text)
 {
 	if (stuff)
 	{
@@ -1258,10 +1250,7 @@ whois_nickname(stuff,nick,text)
  */
 /*ARGSUSED*/
 void
-whois_ignore_notices(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_ignore_notices(WhoisStuff *stuff, char *nick, char *text)
 {
 	char	*ptr;
 	int	level;
@@ -1304,10 +1293,7 @@ whois_ignore_notices(stuff, nick, text)
  * user@hostname format 
  */
 void
-whois_ignore_invites(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_ignore_invites(WhoisStuff *stuff, char *nick, char *text)
 {
 	char	*ptr;
 
@@ -1338,10 +1324,7 @@ whois_ignore_invites(stuff, nick, text)
  */
 /*ARGSUSED*/
 void
-whois_ignore_walls(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_ignore_walls(WhoisStuff *stuff, char *nick, char *text)
 {
 	char	*ptr;
 	int	level;
@@ -1419,10 +1402,7 @@ convert_to_whois(void)
 }
 
 void
-ison_notify(unused, AskedFor, AreOn)
-	WhoisStuff *unused;
-	char	*AskedFor;
-	char	*AreOn;
+ison_notify(WhoisStuff *unused, char *AskedFor, char *AreOn)
 {
 	char	*NextAsked;
 	char	*NextGot;
@@ -1446,10 +1426,7 @@ ison_notify(unused, AskedFor, AreOn)
  */
 /*ARGSUSED*/
 void
-whois_notify(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_notify(WhoisStuff *stuff, char *nick, char *text)
 {
 	int	level;
 
@@ -1462,10 +1439,7 @@ whois_notify(stuff, nick, text)
 }
 
 void
-whois_new_wallops(stuff, nick, text)
-	WhoisStuff *stuff;
-	char	*nick;
-	char	*text;
+whois_new_wallops(WhoisStuff *stuff, char *nick, char *text)
 {
 	int	flag,
 	level;
@@ -1543,21 +1517,9 @@ void
 #ifdef HAVE_STDARG_H
 add_to_whois_queue(char *nick, void (*func) _((WhoisStuff *, char *, char *)), char *format, ...)
 #else
-add_to_whois_queue(nick, func, format, arg1, arg2,
-		arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10)
-	void	(*func) _((WhoisStuff *, char *, char *));
-	char	*format,
-		*nick;
-	char	*arg1,
-		*arg2,
-		*arg3,
-		*arg4,
-		*arg5,
-		*arg6,
-		*arg7,
-		*arg8,
-		*arg9,
-		*arg10;
+add_to_whois_queue(char *nick, void (*func)(WhoisStuff *, char *, char *), char *format, char *arg1,
+                   char *arg2, char *arg3, char *arg4, char *arg5, char *arg6, char *arg7,
+                   char *arg8, char *arg9, char *arg10)
 #endif
 {
 	int	Type;
@@ -1588,9 +1550,7 @@ add_to_whois_queue(nick, func, format, arg1, arg2,
  * here instead of 0 to work around picky compilers.
  */
 void
-add_ison_to_whois(nick, func)
-	void	(*func) _((WhoisStuff *, char *, char *));
-	char	*nick;
+add_ison_to_whois(char *nick, void (*func)(WhoisStuff *, char *, char *))
 {
 #ifdef HAVE_STDARG_H
 	va_list vlist;
@@ -1619,22 +1579,9 @@ static void
 #ifdef HAVE_STDARG_H
 typed_add_to_whois_queue(int type, char *nick, void (*func) _((WhoisStuff *, char *, char *)), char *format, va_list vlist)
 #else
-typed_add_to_whois_queue(type, nick, func, format,
-		arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10)
-	void	(*func) _((WhoisStuff *, char *, char *));
-	char	*format,
-		*nick;
-	int	type;
-	char	*arg1,
-		*arg2,
-		*arg3,
-		*arg4,
-		*arg5,
-		*arg6,
-		*arg7,
-		*arg8,
-		*arg9,
-		*arg10;
+typed_add_to_whois_queue(int type, char *nick, void (*func)(WhoisStuff *, char *, char *), char *format,
+		         char *arg1, char *arg2, char *arg3, char *arg4, char *arg5, char *arg6,
+                         char *arg7, char *arg8, char *arg9, char *arg10)
 #endif
 {
  	char	lbuf[BIG_BUFFER_SIZE + 1];
@@ -1710,10 +1657,7 @@ typed_add_to_whois_queue(type, nick, func, format,
 }
 
 extern	void
-userhost_cmd_returned(stuff, nick, text)
-	WhoisStuff	*stuff;
-	char 	*nick;
-	char 	*text;
+userhost_cmd_returned(WhoisStuff *stuff, char *nick, char *text)
 {
 	char	args[BIG_BUFFER_SIZE + 1];
 

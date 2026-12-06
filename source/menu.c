@@ -76,7 +76,7 @@ static	Menu	* create_new_menu _((void));
 static	void	install_menu _((Menu *, int));
 
 static	MenuOption *
-create_new_option()
+create_new_option(void)
 {
 	MenuOption *NewOption;
 
@@ -88,7 +88,7 @@ create_new_option()
 }
 
 static	Menu	*
-create_new_menu()
+create_new_menu(void)
 {
 	Menu	*NewMenu;
 
@@ -101,9 +101,7 @@ create_new_menu()
 
 
 static	void
-install_menu(NewMenu, TotalMade)
-	Menu	*NewMenu;
-	int	TotalMade;
+install_menu(Menu *NewMenu, int TotalMade)
 {
 	MenuOption **NewOptions;
 	int	i;
@@ -211,9 +209,7 @@ load_menu(char *FileName)
 }
 
 int
-ShowMenuByWindow(window, flags)
-	Window	*window;
-	int	flags;
+ShowMenuByWindow(Window *window, int flags)
 {
 	int	i;
 	int	largest;
@@ -327,9 +323,7 @@ set_menu(char *Value)
 }
 
 void
-enter_menu(key, ptr)
- 	u_int	key;
-	char *	ptr;
+enter_menu(u_int key, char *ptr)
 {
 	if (!curr_scr_win->menu.menu)
 		return;
@@ -360,8 +354,7 @@ menu_channels(char *args)
 }
 
 void
-menu_key(ikey)
- 	u_int	ikey;
+menu_key(u_int ikey)
 {
 	Window *window;
 	WindowMenu *menu_info;

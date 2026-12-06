@@ -212,7 +212,7 @@ static	RETSIGTYPE alarmed _((void));
 
 /* alarmed: This is called whenever a SIGALRM is received and the alarm is on */
 static	RETSIGTYPE
-alarmed()
+alarmed(void)
 {
 	do_status_alarmed = 1;
 }
@@ -374,10 +374,7 @@ set_alarm(char *str)
 
 /* update_clock: figures out the current time and returns it in a nice format */
 char	*
-update_clock(buf, len, flag)
-	char	*buf;
-	size_t	len;
-	int	flag;
+update_clock(char *buf, size_t len, int flag)
 {
 	static	char	time_str[10];
 	static	int	min = -1,
@@ -519,7 +516,7 @@ void InsertStatusColor(int ccode, char *buffer, int bufsize)
                 color=CmdsColors[COLSBAR2].color6;
                 break;
         }
-        strmcat(buffer,color,bufsize);
+        strmcat(buffer,color,bufsize - 1);
     }
 }
 #endif
@@ -1130,8 +1127,7 @@ Cquick_status(char *format, int qstat)
 /****************************************************************************/
 
 void
-make_status(window)
-	Window	*window;
+make_status(Window *window)
 {
 	int	k, l, final;
 
@@ -1176,10 +1172,7 @@ out:
 }
 
 static	void
-make_status_one(window, k, l)
-	Window	*window;
-	int	k;
-	int	l;
+make_status_one(Window *window, int k, int l)
 {
 	Screen  *old_current_screen;
 	u_char	lbuf[BIG_BUFFER_SIZE];
@@ -1310,8 +1303,7 @@ make_status_one(window, k, l)
 }
 
 static	char	*
-status_nickname(window)
-	Window	*window;
+status_nickname(Window *window)
 {
 	char	*ptr = (char *) 0;
 #ifdef WANTANSI
@@ -1333,8 +1325,7 @@ status_nickname(window)
 }
 
 static	char	*
-status_server(window)
-	Window	*window;
+status_server(Window *window)
 {
 	char	*ptr = NULL,
 		*rest,
@@ -1376,8 +1367,7 @@ status_server(window)
 }
 
 static	char	*
-status_group(window)
-	Window	*window;
+status_group(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1394,8 +1384,7 @@ status_group(window)
 }
 
 static	char	*
-status_query_nick(window)
-	Window	*window;
+status_query_nick(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1431,8 +1420,7 @@ status_query_nick(window)
 }
 
 static	char	*
-status_right_justify(window)
-	Window	*window;
+status_right_justify(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1441,8 +1429,7 @@ status_right_justify(window)
 }
 
 static	char	*
-status_notify_windows(window)
-	Window	*window;
+status_notify_windows(Window *window)
 {
 	char	refnum[40];
 	int	doneone = 0;
@@ -1463,7 +1450,7 @@ status_notify_windows(window)
 			{
 /**************************** PATCHED by Flier ******************************/
                             if (window->miscflags & WINDOW_REPWORD && s)
-                                strmcat(buf2, s, sizeof(buf2));
+                                strmcat(buf2, s, sizeof(buf2) - 1);
 /****************************************************************************/
 				if (!doneone)
 				{
@@ -1472,14 +1459,14 @@ status_notify_windows(window)
 				}
 				else
 					snprintf(refnum, sizeof refnum, ",%d", window->refnum);
-				strmcat(buf2, refnum, sizeof(buf2));
+				strmcat(buf2, refnum, sizeof(buf2) - 1);
 /**************************** PATCHED by Flier ******************************/
                                 if (get_int_var(NOTIFY_SHOW_NAME_VAR) && window->name) {
-                                    strmcat(buf2, "/", sizeof(buf2));
-                                    strmcat(buf2, window->name, sizeof(buf2));
+                                    strmcat(buf2, "/", sizeof(buf2) - 1);
+                                    strmcat(buf2, window->name, sizeof(buf2) - 1);
                                 }
                                 if (window->miscflags & WINDOW_REPWORD && e)
-                                    strmcat(buf2, e, sizeof(buf2));
+                                    strmcat(buf2, e, sizeof(buf2) - 1);
 /****************************************************************************/
 			}
 		}
@@ -1497,8 +1484,7 @@ status_notify_windows(window)
 }
 
 static	char	*
-status_clock(window)
-	Window	*window;
+status_clock(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1518,8 +1504,7 @@ status_clock(window)
 }
 
 static	char	*
-status_mode(window)
-	Window	*window;
+status_mode(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*mode;
@@ -1542,8 +1527,7 @@ status_mode(window)
 
 
 static	char	*
-status_umode(window)
-	Window	*window;
+status_umode(Window *window)
 {
 	char	*ptr = (char *) 0;
 /**************************** PATCHED by Flier ******************************/
@@ -1582,8 +1566,7 @@ status_umode(window)
 }
 
 static	char	*
-status_chanop(window)
-	Window	*window;
+status_chanop(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1611,8 +1594,7 @@ status_chanop(window)
 
 
 static	char	*
-status_hold_lines(window)
-	Window	*window;
+status_hold_lines(Window *window)
 {
 	char	*ptr = (char *) 0;
 	int	num;
@@ -1633,8 +1615,7 @@ status_hold_lines(window)
 }
 
 static	char	*
-status_scrolled(window)
-Window  *window;
+status_scrolled(Window *window)
 {
 	char  *ptr = (u_char *) 0,
 	      *text;
@@ -1649,8 +1630,7 @@ Window  *window;
 }
 
 static	char	*
-status_scrolled_lines(window)
-Window  *window;
+status_scrolled_lines(Window *window)
 {
 	char  *ptr = (char *) 0;
 	int   num;
@@ -1672,8 +1652,7 @@ Window  *window;
 }
 
 static	char	*
-status_channel(window)
-	Window	*window;
+status_channel(Window *window)
 {
 	int	num;
 	char	*s, *ptr,
@@ -1722,8 +1701,7 @@ status_channel(window)
 }
 
 static	char	*
-status_mail(window)
-	Window	*window;
+status_mail(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*number;
@@ -1743,8 +1721,7 @@ status_mail(window)
 }
 
 static	char	*
-status_insert_mode(window)
-	Window	*window;
+status_insert_mode(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1761,8 +1738,7 @@ status_insert_mode(window)
 }
 
 static	char	*
-status_overwrite_mode(window)
-	Window	*window;
+status_overwrite_mode(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1779,8 +1755,7 @@ status_overwrite_mode(window)
 }
 
 static	char	*
-status_away(window)
-	Window	*window;
+status_away(Window *window)
 {
 /**************************** PATCHED by Flier ******************************/
 	/*char	*ptr = (char *) 0,
@@ -1880,8 +1855,7 @@ status_user3(window)
 /****************************************************************************/
 
 static	char	*
-status_hold(window)
-	Window	*window;
+status_hold(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1894,8 +1868,7 @@ status_hold(window)
 }
 
 static	char	*
-status_oper(window)
-	Window	*window;
+status_oper(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1914,8 +1887,7 @@ status_oper(window)
 }
 
 static	char	*
-status_window(window)
-	Window	*window;
+status_window(Window *window)
 {
 	char	*ptr = (char *) 0,
 		*text;
@@ -1929,8 +1901,7 @@ status_window(window)
 }
 
 static	char	*
-status_refnum(window)
-	Window	*window;
+status_refnum(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1947,8 +1918,7 @@ status_refnum(window)
 }
 
 static	char	*
-status_version(window)
-	Window	*window;
+status_version(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1964,8 +1934,7 @@ status_version(window)
 
 
 static	char	*
-status_null_function(window)
-	Window	*window;
+status_null_function(Window *window)
 {
 	char	*ptr = (char *) 0;
 
@@ -1975,8 +1944,7 @@ status_null_function(window)
 
 /**************************** PATCHED by Flier ******************************/
 /* by Zakath */
-static char *status_user00(window)
-Window *window;
+static char *status_user00(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -1989,8 +1957,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user01(window)
-Window *window;
+static char *status_user01(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2003,8 +1970,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user02(window)
-Window *window;
+static char *status_user02(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2017,8 +1983,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user03(window)
-Window *window;
+static char *status_user03(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2032,8 +1997,7 @@ Window *window;
 }
 
 #ifndef LITE
-static char *status_user04(window)
-Window *window;
+static char *status_user04(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2046,8 +2010,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user05(window)
-Window *window;
+static char *status_user05(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2060,8 +2023,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user06(window)
-Window *window;
+static char *status_user06(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2074,8 +2036,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user07(window)
-Window *window;
+static char *status_user07(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2088,8 +2049,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user08(window)
-Window *window;
+static char *status_user08(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2102,8 +2062,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_user09(window)
-Window *window;
+static char *status_user09(Window *window)
 {
     char *ptr=(char *) 0;
     char *text;
@@ -2117,8 +2076,7 @@ Window *window;
 }
 #endif
 
-static char *status_lag(window)
-Window	*window;
+static char *status_lag(Window *window)
 {
     char *ptr=(char *) 0;
 #if defined(CELE)
@@ -2139,8 +2097,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_lastjoin(window)
-Window	*window;
+static char *status_lastjoin(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2151,8 +2108,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_dcc(window)
-Window	*window;
+static char *status_dcc(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2163,8 +2119,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_channelcount(window)
-Window	*window;
+static char *status_channelcount(Window *window)
 {
     int	ops=0;
     int nonops=0;
@@ -2198,7 +2153,7 @@ Window	*window;
                 if (tmpvar>=0) {
                     snprintf(locbuf,sizeof(locbuf),"%d",tmpvar);
                     *tmpstr2='\0';
-                    strmcat(tmpstr2,locbuf,sizeof(tmpbuf));
+                    strmcat(tmpstr2,locbuf,sizeof(tmpbuf) - 1);
                     tmpstr2+=strlen(locbuf);
                 }
                 else *tmpstr2++=*tmpstr1;
@@ -2210,8 +2165,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_channeltopic(window)
-Window	*window;
+static char *status_channeltopic(Window *window)
 {
     char *ptr=(char *) 0;
     char *channel=window->current_channel;
@@ -2230,8 +2184,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_fullserver(window)
-Window	*window;
+static char *status_fullserver(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2242,8 +2195,7 @@ Window	*window;
     return(ptr);
 }
 
-static char *status_uptime(window)
-Window	*window;
+static char *status_uptime(Window *window)
 {
     int tmpvar;
     char *ptr = (char *) 0;
@@ -2265,7 +2217,7 @@ Window	*window;
                 if (tmpvar >= 0) {
                     snprintf(locbuf, sizeof(locbuf), "%02d", tmpvar);
                     *tmpstr2 = '\0';
-                    strmcat(tmpstr2, locbuf, sizeof(tmpbuf));
+                    strmcat(tmpstr2, locbuf, sizeof(tmpbuf) - 1);
                     tmpstr2 += strlen(locbuf);
                 }
                 else *tmpstr2++ = *tmpstr1;
@@ -2280,8 +2232,7 @@ Window	*window;
 }
 
 /****** Coded by Zakath ******/
-static char *status_ctcpcloak(window)
-Window *window;
+static char *status_ctcpcloak(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2293,8 +2244,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_floodp(window)
-Window *window;
+static char *status_floodp(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2306,8 +2256,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_nhprot(window)
-Window *window;
+static char *status_nhprot(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2326,8 +2275,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_frlist(window)
-Window *window;
+static char *status_frlist(Window *window)
 {
     char *ptr=(char *) 0;
     char *channel;
@@ -2340,8 +2288,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_packs(window)
-Window *window;
+static char *status_packs(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2354,8 +2301,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_dccsends(window)
-Window *window;
+static char *status_dccsends(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2368,8 +2314,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_dccgets(window)
-Window *window;
+static char *status_dccgets(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2382,8 +2327,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_autoget(window)
-Window *window;
+static char *status_autoget(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2394,8 +2338,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_security(window)
-Window *window;
+static char *status_security(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2407,8 +2350,7 @@ Window *window;
 }
 
 #ifdef WANTANSI
-static char *status_Cbarcolor0(window)
-Window *window;
+static char *status_Cbarcolor0(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2417,8 +2359,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor1(window)
-Window *window;
+static char *status_Cbarcolor1(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2427,8 +2368,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor2(window)
-Window *window;
+static char *status_Cbarcolor2(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2437,8 +2377,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor3(window)
-Window *window;
+static char *status_Cbarcolor3(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2447,8 +2386,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor4(window)
-Window *window;
+static char *status_Cbarcolor4(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2457,8 +2395,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor5(window)
-Window *window;
+static char *status_Cbarcolor5(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2467,8 +2404,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor6(window)
-Window *window;
+static char *status_Cbarcolor6(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2477,8 +2413,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor7(window)
-Window *window;
+static char *status_Cbarcolor7(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2487,8 +2422,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor8(window)
-Window *window;
+static char *status_Cbarcolor8(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2497,8 +2431,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolor9(window)
-Window *window;
+static char *status_Cbarcolor9(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2507,8 +2440,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolora(window)
-Window *window;
+static char *status_Cbarcolora(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2517,8 +2449,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolorb(window)
-Window *window;
+static char *status_Cbarcolorb(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2527,8 +2458,7 @@ Window *window;
     return(ptr);
 }
 
-static char *status_Cbarcolorc(window)
-Window *window;
+static char *status_Cbarcolorc(Window *window)
 {
     char *ptr=(char *) 0;
 
@@ -2539,8 +2469,7 @@ Window *window;
 #endif
 
 #ifdef CELE
-static char *status_loadavg(window)
-Window *window;
+static char *status_loadavg(Window *window)
 {
     char *ptr=(char *) 0;
 #ifdef __linux__

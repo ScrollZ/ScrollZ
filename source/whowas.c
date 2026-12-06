@@ -89,9 +89,7 @@ extern WhowasList *check_whowas_buffer(char *nick, char *userhost, char *channel
     return((WhowasList *) 0);
 }
 
-void add_to_whowas_buffer(nicklist,channel)
-NickList *nicklist;
-char *channel;
+void add_to_whowas_buffer(NickList *nicklist, char *channel)
 {
     WhowasList *new;
     WhowasList **slot;
@@ -143,10 +141,7 @@ char *channel;
     }
 }
 
-int remove_oldest_whowas(list,timet,count)
-WhowasList **list;
-time_t timet;
-int count;
+int remove_oldest_whowas(WhowasList **list, time_t timet, int count)
 {
     WhowasList *tmp=(WhowasList *) 0;
     time_t t;
@@ -323,9 +318,7 @@ void synch_whowas_unshit(struct autobankicks *entry)
 
 /* BELOW THIS MARK IS THE CHANNEL WHOWAS STUFF */
 
-extern WhowasChanList *check_whowas_chan_buffer(channel,unlink)
-char *channel;
-int unlink;
+extern WhowasChanList *check_whowas_chan_buffer(char *channel, int unlink)
 {
     WhowasChanList *tmp;
     WhowasChanList *last=(WhowasChanList *) 0;
@@ -349,8 +342,7 @@ int unlink;
     return((WhowasChanList *) 0);
 }
 
-int add_to_whowas_chan_buffer(channel)
-ChannelList *channel;
+int add_to_whowas_chan_buffer(ChannelList *channel)
 {
     WhowasChanList *new;
     WhowasChanList **slot;
@@ -375,10 +367,7 @@ ChannelList *channel;
     return(1);
 }
 
-int remove_oldest_chan_whowas(list,timet,count)
-WhowasChanList **list;
-time_t timet;
-int count;
+int remove_oldest_chan_whowas(WhowasChanList **list, time_t timet, int count)
 {
     WhowasChanList *tmp=(WhowasChanList *) 0;
     time_t t;

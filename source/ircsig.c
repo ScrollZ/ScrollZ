@@ -40,10 +40,7 @@
 
 #ifdef USE_SIGACTION
 sigfunc *
-my_signal(sig_no, sig_handler, misc_flags)
-	int sig_no;
-	sigfunc *sig_handler;
-	int misc_flags;
+my_signal(int sig_no, sigfunc *sig_handler, int misc_flags)
 {
         /*
          * misc_flags is unused currently.  it's planned to be used

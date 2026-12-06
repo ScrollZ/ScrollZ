@@ -329,10 +329,7 @@ void BuildPrivs(struct friends *user, char *buffer)
 }
 
 /* Completes the nick at the beginning of the input line */
-void AutoNickComplete(line,result,tmpchan)
-char *line;
-char *result;
-ChannelList *tmpchan;
+void AutoNickComplete(char *line, char *result, ChannelList *tmpchan)
 {
     int  len;
     int  count=0;
@@ -340,7 +337,7 @@ ChannelList *tmpchan;
     char *tmp=AutoReplyString;
     char *mynick;
     char *tmpstr=result;
-    char *tmpbuf = (char *) new_malloc(linelen);
+    char *tmpbuf = (char *) new_malloc(linelen + 1);
     NickList *nick=NULL;
     NickList *tmpnick;
 
@@ -398,8 +395,7 @@ void RemoveFromDCCList(char *nick)
 }
 
 /* Checks if permanent ban isn't there */
-void CheckPermBans(chan)
-ChannelList *chan;
+void CheckPermBans(ChannelList *chan)
 {
     int  max=get_int_var(MAX_MODES_VAR);
     int  count=0;
@@ -515,8 +511,8 @@ void Map(char *command, char *args, char *subargs)
         inSZLinks=4;
         strcpy(servbuf,"LINKS ");
         if (server) {
-            strmcat(servbuf,server,sizeof(servbuf));
-            strmcat(servbuf," *",sizeof(servbuf));
+            strmcat(servbuf,server,sizeof(servbuf) - 1);
+            strmcat(servbuf," *",sizeof(servbuf) - 1);
         }
         send_to_server("%s",servbuf);
         say("Generating map of IRC servers");
@@ -838,8 +834,8 @@ int AddRemoveChannel(char **setting, char *channel, int add)
         if ((tmpchan=strtok(tmpstr,","))) {
             do {
                 if (my_stricmp(tmpchan,channel)) {
-                    if (change) strmcat(tmpbuf1,",",sizeof(tmpbuf1));
-                    strmcat(tmpbuf1,tmpchan,sizeof(tmpbuf1));
+                    if (change) strmcat(tmpbuf1,",",sizeof(tmpbuf1) - 1);
+                    strmcat(tmpbuf1,tmpchan,sizeof(tmpbuf1) - 1);
                     change=1;
                 }
             }
@@ -1788,13 +1784,11 @@ void HandleDelayNotify(char *stuff)
 }
 
 #ifdef EXTRAS
-int idlenewer(user1, user2)
-NickList **user1;
-NickList **user2;
+int idlenewer(const void *user1, const void *user2)
 {
     if (user1 && user2) {
-        NickList *joiner1 = *user1;
-        NickList *joiner2 = *user2;
+        NickList *joiner1 = *((NickList **) user1);
+        NickList *joiner2 = *((NickList **) user2);
 
         if (joiner1 && joiner2) {
             return(joiner2->lastmsg - joiner1->lastmsg);
@@ -1803,13 +1797,11 @@ NickList **user2;
     return 0;
 }
 
-int idleolder(user1, user2)
-NickList **user1;
-NickList **user2;
+int idleolder(const void *user1, const void *user2)
 {
     if (user1 && user2) {
-        NickList *joiner1 = *user1;
-        NickList *joiner2 = *user2;
+        NickList *joiner1 = *((NickList **) user1);
+        NickList *joiner2 = *((NickList **) user2);
 
         if (joiner1 && joiner2) {
             return(joiner1->lastmsg - joiner2->lastmsg);
@@ -1901,7 +1893,7 @@ void ShowIdle(char *command, char *args, char *subargs)
             len += strlen(joiner->userhost);
         }
         else *tmpbuf2 = '\0';
-        for ( ;len < 40; len++) strmcat(tmpbuf2, " ", sizeof(tmpbuf2));
+        for ( ;len < 40; len++) strmcat(tmpbuf2, " ", sizeof(tmpbuf2) - 1);
         say("%s%s%s %s  %dd %dh %dm %ds",
             CmdsColors[COLWHO].color1, joiner->nick, Colors[COLOFF],
             tmpbuf2, days, hours, mins, secs);
@@ -2282,8 +2274,8 @@ void EncryptMsg(char *command, char *args, char *subargs)
     }
     if (user) {
         *tmpbuf = '\0';
-        if (show_keys) strmcat(tmpbuf, ":", mybufsize / 4);
-        strmcat(tmpbuf, user, mybufsize / 4);
+        if (show_keys) strmcat(tmpbuf, ":", sizeof(tmpbuf) - 1);
+        strmcat(tmpbuf, user, sizeof(tmpbuf) - 1);
         if (key) EncryptAdd(tmpbuf, key);
         else if (*user == '-') {
             if (pass) EncryptDelUser(user + 1);
@@ -2984,9 +2976,7 @@ void RedrawAll(void) {
 }
 
 /* Compare two pointers for list.c */
-int CompareAddr(element1,element2)
-    List *element1;
-    List *element2;
+int CompareAddr(List *element1, List *element2)
 {
     typedef struct winlist_str Winlist;
     struct winlist_str {
@@ -3080,10 +3070,7 @@ void TopicLocked(char *command, char *args, char *subargs)
 }
 
 /* Check topic lock */
-void CheckTopic(channel,server,tmpchan)
-char *channel;
-int server;
-ChannelList *tmpchan;
+void CheckTopic(char *channel, int server, ChannelList *tmpchan)
 {
     int changeit=0;
     ChannelList *chan;
@@ -3168,8 +3155,7 @@ void ChanLogCommand(char *command, char *args, char *subargs)
 }
 
 /* Update channel logging filename */
-void UpdateChanLogFName(chan)
-ChannelList *chan;
+void UpdateChanLogFName(ChannelList *chan)
 {
     char *filename = NULL;
     char *filepath = NULL;
@@ -3209,9 +3195,7 @@ ChannelList *chan;
 }
 
 /* Report channel logging event (start, stop) */
-void ChannelLogReport(event, chan)
-char *event;
-ChannelList *chan;
+void ChannelLogReport(char *event, ChannelList *chan)
 {
     char *tmpbuf = (char *) 0;
     char tmpbuf2[mybufsize / 16];
@@ -3234,9 +3218,7 @@ ChannelList *chan;
 }
 
 /* Report channel logging event for all channels */
-void ChannelLogReportAll(event, chan)
-char *event;
-ChannelList *chan;
+void ChannelLogReportAll(char *event, ChannelList *chan)
 {
     ChannelList *tmpchan;
 
@@ -3246,9 +3228,7 @@ ChannelList *chan;
 }
 
 /* Save channel logging event (join, kick, ...) */
-void ChannelLogSave(message, chan)
-char *message;
-ChannelList *chan;
+void ChannelLogSave(char *message, ChannelList *chan)
 {
     int  oldumask;
     char tmpbuf1[2 * mybufsize];
@@ -3349,15 +3329,15 @@ void CdExceptions(char *command, char *args, char *subargs)
         snprintf(tmpbuf2, sizeof(tmpbuf2), "MODE %s -", chan->channel);
         for (tmpban = chan->banlist; tmpban; tmpban = tmpban->next) {
             if (!tmpban->exception) continue;
-            strmcat(tmpbuf2, "b", sizeof(tmpbuf2));
-            strmcat(tmpbuf4, " ", sizeof(tmpbuf2));
-            strmcat(tmpbuf4, tmpban->ban, sizeof(tmpbuf2));
+            strmcat(tmpbuf2, "b", sizeof(tmpbuf2) - 1);
+            strmcat(tmpbuf4, " ", sizeof(tmpbuf2) - 1);
+            strmcat(tmpbuf4, tmpban->ban, sizeof(tmpbuf2) - 1);
             count++;
             send = 1;
             if (count == max) {
-                strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1));
-                strmcat(tmpbuf1, tmpbuf4, sizeof(tmpbuf1));
-                strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1));
+                strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1) - 1);
+                strmcat(tmpbuf1, tmpbuf4, sizeof(tmpbuf1) - 1);
+                strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1) - 1);
                 snprintf(tmpbuf2, sizeof(tmpbuf2), "MODE %s -", chan->channel);
                 *tmpbuf4 = '\0';
                 count = 0;
@@ -3369,9 +3349,9 @@ void CdExceptions(char *command, char *args, char *subargs)
             }
         }
         if (count) {
-            strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1));
-            strmcat(tmpbuf1, tmpbuf4, sizeof(tmpbuf1));
-            strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1));
+            strmcat(tmpbuf1, tmpbuf2, sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1, tmpbuf4, sizeof(tmpbuf1) - 1);
+            strmcat(tmpbuf1, "\r\n", sizeof(tmpbuf1) - 1);
             send=1;
         }
         if (send) send_to_server("%s", tmpbuf1);
@@ -3475,9 +3455,7 @@ void Monitor(char *command, char *args, char *subargs)
 }
 
 /* Push-line functionality - push line on stack */
-void PushLine(key, ptr)
-u_int key;
-char *ptr;
+void PushLine(u_int key, char *ptr)
 {
     char *input_line;
     List *entry;
@@ -3515,9 +3493,7 @@ void PopLine(void)
 }
 
 /* Push-line functionality - empty the stack */
-void PushEmptyStack(key, ptr)
-u_int key;
-char *ptr;
+void PushEmptyStack(u_int key, char *ptr)
 {
     List *entry;
 

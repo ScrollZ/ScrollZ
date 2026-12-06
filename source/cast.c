@@ -103,11 +103,7 @@ static void cast_decrypt _((castkey *, u_char *, u_char *, int));
  *	  key (80 or more bits).
  */
 static void
-cast_encrypt(k, src, dest, first)
-	castkey *k;
-	u_char *src;
-	u_char *dest;
-	int first;
+cast_encrypt(castkey *k, u_char *src, u_char *dest, int first)
 {
 	static	u_32int oldr, oldl;
 	u_32int I, l, r;
@@ -175,11 +171,7 @@ cast_encrypt(k, src, dest, first)
  *	  key (80 or more bits).
  */
 static void
-cast_decrypt(k, src, dest, first)
-	castkey *k;
-	u_char *src;
-	u_char *dest;
-	int first;
+cast_decrypt(castkey *k, u_char *src, u_char *dest, int first)
 {
 	static	u_32int oldr, oldl;
 	u_32int new_oldr, new_oldl;
@@ -245,10 +237,7 @@ cast_decrypt(k, src, dest, first)
  *	- fill in key from the raw bytes in key for length len.
  */
 static void
-cast_setkey(k, key, len)
-	castkey *k;
-	u_char *key;
-	size_t len;
+cast_setkey(castkey *k, u_char *key, size_t len)
 {
 	u_32int t[4], x[4], z[4];
 	int i;
@@ -360,10 +349,7 @@ cast_setkey(k, key, len)
  * away data after the nul.
  */
 static	int
-cast_encrypt_str(key, str, len)
-	crypt_key	*key;
-	u_char	**str;
-	int	*len;
+cast_encrypt_str(crypt_key *key, u_char **str, int *len)
 {
 	castkey	k;
 	u_char	*s, *newstr;
@@ -418,10 +404,7 @@ cast_encrypt_str(key, str, len)
 }
 
 static	int
-cast_decrypt_str(key, str, len)
-	crypt_key	*key;
-	u_char	**str;
-	int	*len;
+cast_decrypt_str(crypt_key *key, u_char **str, int *len)
 {
 	castkey	k;
 	u_char	*s;
