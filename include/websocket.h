@@ -100,9 +100,10 @@ ssize_t ws_read_line(WebSocket *ws, char *buf, size_t buflen);
 int ws_send_line(WebSocket *ws, const char *line);
 
 /*
- * Send a close frame (status 1000) best-effort and mark the connection
- * closed. Does NOT close the fd (caller owns it); use ws_close_fd() if
- * you also want the fd closed. Returns 0.
+ * Send a close frame (status 1000) on a best-effort, never-blocking
+ * basis (a dead or slow peer can never stall the client) and mark the
+ * connection closed. Does NOT close the fd (caller owns it); use
+ * ws_close_fd() if you also want the fd closed. Returns 0.
  */
 int ws_close(WebSocket *ws);
 

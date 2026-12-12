@@ -68,6 +68,8 @@ int	connect_to_unix _((int, char *));
 
 #include "myvars.h"
 #include "trace.h"
+/**** WebSocket (IRCv3 ws://) support ****/
+#include "websocket.h"
 
 extern void HandleClosedConn _((int, char *));
 extern int  CheckServer _((int));
@@ -78,6 +80,11 @@ extern char *FormatServerName _((char *));
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 int SSLconnect = 0;
 #endif
+/**** WebSocket (IRCv3 ws://) support ******************************
+	 * Set by /server when a ws:// URI is given; consumed by
+	 * connect_to_server_direct().
+	 **************************************************************/
+int WSconnect = 0;
 /****************************************************************************/
 
 static	void	add_to_server_buffer _((int, char *));
@@ -197,7 +204,12 @@ close_server(int server_index, char *message)
 			if (message && *message)
 			{
 				snprintf(buffer, sizeof buffer, "QUIT :%s\n", message);
-/**************************** Patched by Flier ******************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+				if (server_list[i].ws_mode && server_list[i].ws)
+					ws_send_line(server_list[i].ws, buffer);
+				else
+				{
+/**** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                                 if (wasconnected && server_list[i].enable_ssl) {
 #if defined(HAVE_SSL)
@@ -214,7 +226,21 @@ close_server(int server_index, char *message)
 #endif
 /****************************************************************************/
 				send(server_list[i].write, buffer, strlen(buffer), 0);
+				}
 			}
+/**** WebSocket (IRCv3 ws://) support ******************************
+				 * Send the close frame (best effort) and release the
+				 * WebSocket state before the fd is closed below.
+				 * ws_mode is intentionally kept so that reconnects
+				 * re-establish the WebSocket transport.
+				 ********************************************************/
+			if (server_list[i].ws_mode && server_list[i].ws)
+			{
+				ws_close(server_list[i].ws);
+				ws_free(server_list[i].ws);
+				server_list[i].ws = (WebSocket *) 0;
+			}
+/****************************************************************************/
 			new_close(server_list[i].write);
 			if (server_list[i].write == server_list[i].read)
 				server_list[i].read = -1;
@@ -317,6 +343,7 @@ do_server(fd_set *rd, fd_set *wd)
 		if ((des = server_list[j].read) != -1 && FD_ISSET(des, rd))
 		{
 			int	junk;
+			int	ws_read = 0;
 			char 	*bufptr;
 			char	*s;
 			int	i = j;
@@ -336,24 +363,63 @@ do_server(fd_set *rd, fd_set *wd)
 				len = 0;
 			if (len >= BIG_BUFFER_SIZE)
 				goto buffer_is_full_hack;	/* XXX? */
+/**** WebSocket (IRCv3 ws://) support ******************************
+			 * Read path: one WebSocket message == one IRC line.
+			 * ws_read_line() keeps any partial frame in the
+			 * WebSocket state, so (unlike dgets()) there is
+			 * nothing to save back into server_list[].buffer.
+			 * When no complete line is queued yet, peek at the
+			 * socket first (same 1s budget dgets() would use
+			 * via dgets_timeout()) so a partial frame can never
+			 * block the event loop inside a blocking read().
+		 ************************************************************/
+			if (server_list[from_server].ws_mode && server_list[from_server].ws)
+			{
+				WebSocket *wsp = server_list[from_server].ws;
+
+				ws_read = 1;
+				if (wsp->line_head >= wsp->nlines)
+				{
+					fd_set	prd;
+					struct timeval tv;
+
+					FD_ZERO(&prd);
+					FD_SET(des, &prd);
+					tv.tv_sec = 1;
+					tv.tv_usec = 0;
+					if (select(des + 1, &prd, 0, 0, &tv) <= 0)
+					{
+						junk = -1;	/* nothing new, like a dgets() timeout */
+						goto ws_read_done;
+					}
+				}
+				junk = (int) ws_read_line(wsp, bufptr,
+					(size_t) (BIG_BUFFER_SIZE - len));
+				if (junk <= 0)
+					dgets_errno = -1;	/* sensible "closed" message */
+			}
+			else
+/**** WebSocket (IRCv3 ws://) read path end ************************/
 /**************************** PATCHED by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                        if (server_list[from_server].enable_ssl)
-                            junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE, des,
+				if (server_list[from_server].enable_ssl)
+					junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE, des,
 #if defined(HAVE_SSL)
-                                             &server_list[from_server].session);
+									 &server_list[from_server].session);
 #elif defined(HAVE_OPENSSL)
-                                             server_list[from_server].ssl_fd);
+									 server_list[from_server].ssl_fd);
 #endif
-                        else
+				else
 #endif /* HAVE_SSL */
 /****************************************************************************/
-			junk = dgets(bufptr, BIG_BUFFER_SIZE, des, (char *) 0);
+				junk = dgets(bufptr, BIG_BUFFER_SIZE, des, (char *) 0);
+ws_read_done:
 			(void) dgets_timeout(old_timeout);
 			switch (junk)
 			{
 			case -1:
- 				add_to_server_buffer(from_server, lbuf);
+				if (!ws_read)
+					add_to_server_buffer(from_server, lbuf);
 				goto real_continue;
 			case 0:
 			{
@@ -588,6 +654,10 @@ add_to_server_list(char *server, int port, char *password, char *nick, char *gro
 		server_list[from_server].operator = 0;
 		server_list[from_server].read = -1;
 		server_list[from_server].write = -1;
+/**** WebSocket (IRCv3 ws://) support ****/
+		server_list[from_server].ws_mode = 0;
+		server_list[from_server].ws = (WebSocket *) 0;
+/****************************************************************************/
 		server_list[from_server].pid = -1;
 		server_list[from_server].version = DEFAULT_SERVER_VER;	/* default */
 		server_list[from_server].whois = 0;
@@ -976,6 +1046,7 @@ static	int
 connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 {
 	int	new_des;
+	int	use_ws;
 #ifdef INET6
 /*
 	struct	sockaddr_storage	localaddr;
@@ -991,6 +1062,12 @@ connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 	using_server_process = 0;
 	oper_command = 0;
 	errno = 0;
+/**** WebSocket (IRCv3 ws://) support: consume the /server ws:// request;
+	 * the actual handshake happens in login_to_server() once the
+	 * (non-blocking) TCP connect completes. ****/
+	use_ws = WSconnect;
+	WSconnect = 0;
+/****************************************************************************/
 #ifdef HAVE_SYS_UN_H
 	if (*server_name == '/')
 		new_des = connect_to_unix(port, server_name);
@@ -1048,6 +1125,23 @@ connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 	}
 	else
 		server_list[from_server].read = new_des;
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Mark the entry as a WebSocket server and bind a fresh
+		 * WebSocket state to the new socket. Any stale state from a
+		 * previous connection is freed first.
+		 ************************************************************/
+	if (use_ws)
+		server_list[from_server].ws_mode = 1;
+	if (server_list[from_server].ws_mode)
+	{
+		if (server_list[from_server].ws)
+		{
+			ws_free(server_list[from_server].ws);
+			server_list[from_server].ws = (WebSocket *) 0;
+		}
+		server_list[from_server].ws = ws_new(new_des);
+	}
+/****************************************************************************/
 #ifdef INET6
 /* DCC works _only_ via IPv4, so we put IPv4 address here */
 	gethostname(strlhost, sizeof(strlhost));
@@ -1311,10 +1405,12 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     server_list[server_index].nicklist = server_list[c_server].nicklist;
                 }
 /****************************************************************************/
-		if (using_server_process)
+/**** WebSocket (IRCv3 ws://) support: WebSocket requires direct mode ****/
+		if (using_server_process && !WSconnect)
 			server_index = connect_to_server_process(server_name, port, nick, group);
 		else
 			server_index = connect_to_server_direct(server_name, port, nick, group);
+/****************************************************************************/
 		if (server_index)
 		{
 			attempting_to_connect = 0;
@@ -1665,6 +1761,23 @@ login_to_server(int server)
             server_list[server].flags &= ~SSL_CONNECT;
         }
 #endif
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Complete the WebSocket handshake (RFC 6455) before any IRC
+		 * traffic is sent. On failure tear the connection down the
+		 * same way the SSL handshake failure path does.
+		 ************************************************************/
+	if (server_list[server].ws_mode && server_list[server].ws)
+	{
+		if (ws_client_handshake(server_list[server].ws,
+					server_list[server].name,
+					server_list[server].port))
+		{
+			ws_free(server_list[server].ws);
+			server_list[server].ws = (WebSocket *) 0;
+			close_server(server, empty_string);
+			return;
+		}
+	}
 /****************************************************************************/
 	irc2_login_to_server(server);
 }
@@ -1964,11 +2077,16 @@ servercmd(char *command, char *args, char *subargs)
 	int	port_num,
 		i,
 		new_server_flags;
+/**** WebSocket (IRCv3 ws://) support: was an explicit port given? ****/
+	int	port_given = 0;
 
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
         SSLconnect = 0;
 #endif
+/****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+        WSconnect = 0;
 /****************************************************************************/
 	if ((server = next_arg(args, &args)) != NULL)
 	{
@@ -2035,16 +2153,37 @@ servercmd(char *command, char *args, char *subargs)
 			}
 		}
 
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * /server ws://host[:port] [password [nick]] -- strip the URI
+		 * scheme and remember that a WebSocket connection was asked
+		 * for. wss:// (TLS) is handled in a later phase.
+		 ***********************************************************/
+		if (!strncasecmp(server, "ws://", 5))
+		{
+			server += 5;
+			WSconnect = 1;
+		}
+		else if (!strncasecmp(server, "wss://", 6))
+		{
+			say("SERVER: wss:// (TLS) connections are not supported yet");
+			return;
+		}
+/****************************************************************************/
+
 		if (index(server, ':') != NULL)
 		{
 			parse_server_info(&server, &port, &password, &nick, &group);
 			if (!strlen(server))
 			{
 				say("Server name required");
+/**** WebSocket (IRCv3 ws://) support: don't leak the request ****/
+				WSconnect = 0;
+/****************************************************************************/
 				return;
 			}
 			if (port && *port) {
 				port_num = atoi(port);
+				port_given = (port_num != 0);
 				if (!port_num)
 					port_num = irc_port;
 			} else
@@ -2055,6 +2194,7 @@ servercmd(char *command, char *args, char *subargs)
 			if ((port = next_arg(args, &args)) != NULL)
 			{
 				port_num = atoi(port);
+				port_given = (port_num != 0);
 				if (!port_num)
 					port_num = irc_port;
 				if ((password = next_arg(args, &args)) != NULL)
@@ -2063,6 +2203,10 @@ servercmd(char *command, char *args, char *subargs)
 			else
 				port_num = -1;
 		}
+/**** WebSocket (IRCv3 ws://) support: default port 80 when none given ****/
+		if (WSconnect && !port_given)
+			port_num = 80;
+/****************************************************************************/
 
 		if (nick && *nick)
 			malloc_strcpy(&connect_next_nick, nick);

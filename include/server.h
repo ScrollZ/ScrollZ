@@ -44,6 +44,9 @@
 #include "myssl.h"
 #endif
 /****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+struct WebSocket;
+/****************************************************************************/
 
 /*
  * type definition to distinguish different
@@ -128,6 +131,14 @@ typedef	struct
         SSL_CTX    *ctx;
 #endif
 #endif
+/**** WebSocket (IRCv3 ws://) support ******************************
+	 * ws_mode: this entry is a WebSocket server (IRCv3, RFC 6455).
+	 * ws: live WebSocket state; NULL unless a connection is active.
+	 * ws_mode is kept across disconnects so that reconnects re-establish
+	 * the WebSocket transport.
+	 **************************************************************/
+	int	ws_mode;
+	struct WebSocket *ws;
 /****************************************************************************/
 }	Server;
 

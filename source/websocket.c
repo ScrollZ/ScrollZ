@@ -44,20 +44,30 @@
 
 static int ws_random_bytes(unsigned char *buf, size_t n)
 {
-    int fd;
+    /* cached /dev/urandom fd, opened once and reopened on failure:
+       avoids an open()/close() pair for every outgoing frame mask */
+    static int urandom_fd = -1;
     size_t got = 0;
     ssize_t r;
 
-    fd = open("/dev/urandom", O_RDONLY);
-    if (fd < 0)
-        return -1;
-    while (got < n) {
-        r = read(fd, buf + got, n - got);
-        if (r <= 0)
-            break;
-        got += (size_t) r;
+    if (urandom_fd < 0) {
+        urandom_fd = open("/dev/urandom", O_RDONLY);
+        if (urandom_fd < 0)
+            return -1;
     }
-    close(fd);
+    while (got < n) {
+        r = read(urandom_fd, buf + got, n - got);
+        if (r > 0) {
+            got += (size_t) r;
+            continue;
+        }
+        if (r < 0 && errno == EINTR)
+            continue;
+        /* device error or unexpected EOF: drop the fd, reopen next call */
+        close(urandom_fd);
+        urandom_fd = -1;
+        break;
+    }
     return (got == n) ? 0 : -1;
 }
 
@@ -122,8 +132,11 @@ static int ws_grow_uchar(unsigned char **p, size_t *cap, size_t need)
     return 0;
 }
 
-/* case-insensitive search for "name:" at the start of a header line;
-   returns pointer to the value (NUL not terminated) or NULL */
+/* Case-insensitive search for "name:" at the start of a header line;
+   returns pointer to the value or NULL. The value is NUL-terminated
+   in place inside hdr, so the returned pointer is invalidated by any
+   later modification of the buffer (e.g. rxbuf compaction) — use it
+   before the next read(). */
 static char *ws_find_header(const char *hdr, size_t hdrlen, const char *name)
 {
     size_t namelen = strlen(name);
@@ -135,8 +148,8 @@ static char *ws_find_header(const char *hdr, size_t hdrlen, const char *name)
         while (i < hdrlen && hdr[i] != '\n')
             i++;
         /* line is hdr[start..i) possibly ending with '\r' */
-        if (i - start >= (long) namelen + 1 &&
-            start + namelen < (long) hdrlen &&
+        if (i - start >= namelen + 1 &&
+            start + namelen < hdrlen &&
             strncasecmp(hdr + start, name, namelen) == 0 &&
             hdr[start + namelen] == ':') {
             char *v = (char *) hdr + start + namelen + 1;
@@ -152,6 +165,32 @@ static char *ws_find_header(const char *hdr, size_t hdrlen, const char *name)
         i++; /* skip the '\n' */
     }
     return NULL;
+}
+
+/* Case-insensitive match of one comma-separated token in a header
+   value (used for Connection: and Sec-WebSocket-Protocol: lists);
+   surrounding whitespace around each token is ignored. */
+static int ws_header_has_token(const char *value, const char *token)
+{
+    const char *p = value;
+    size_t tlen = strlen(token);
+
+    while (*p) {
+        const char *comma = strchr(p, ',');
+        const char *s = p;
+        const char *e = comma ? comma : p + strlen(p);
+
+        while (s < e && (*s == ' ' || *s == '\t'))
+            s++;
+        while (e > s && (e[-1] == ' ' || e[-1] == '\t'))
+            e--;
+        if ((size_t) (e - s) == tlen && strncasecmp(s, token, tlen) == 0)
+            return 1;
+        if (!comma)
+            break;
+        p = comma + 1;
+    }
+    return 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -199,7 +238,6 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
     char *req;
     int reqlen;
     size_t hdr_end = 0;
-    int found_hdr = 0;
 
     if (ws_random_bytes(key, sizeof(key))) {
         say("WebSocket: cannot read /dev/urandom for handshake key");
@@ -288,11 +326,37 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
     }
 
     /* status line must be "HTTP/1.x 101 ..." */
-    if (hdr_end < 12 || memcmp(ws->rxbuf, "HTTP/", 5) ||
-        memcmp(ws->rxbuf + 9, "101", 3)) {
-        say("WebSocket: server rejected the upgrade (not a 101 response)");
-        ws->state = WS_STATE_CLOSED;
-        return -1;
+    {
+        size_t p = 5;
+
+        if (hdr_end < 12 || memcmp(ws->rxbuf, "HTTP/", 5)) {
+            say("WebSocket: server rejected the upgrade (not an HTTP response)");
+            ws->state = WS_STATE_CLOSED;
+            return -1;
+        }
+        /* skip the version token, then require the 3-digit code to be 101 */
+        while (p < hdr_end && ws->rxbuf[p] != ' ' && ws->rxbuf[p] != '\r')
+            p++;
+        if (p + 4 > hdr_end || memcmp(ws->rxbuf + p + 1, "101", 3)) {
+            say("WebSocket: server rejected the upgrade (not a 101 response)");
+            ws->state = WS_STATE_CLOSED;
+            return -1;
+        }
+    }
+
+    /* RFC 6455 4.1: a 101 response must also carry
+       "Upgrade: websocket" and "Connection: Upgrade" */
+    {
+        char *upgrade = ws_find_header((char *) ws->rxbuf, hdr_end, "Upgrade");
+        char *connection = ws_find_header((char *) ws->rxbuf, hdr_end,
+                                          "Connection");
+
+        if (!upgrade || strcasecmp(upgrade, "websocket") ||
+            !connection || !ws_header_has_token(connection, "upgrade")) {
+            say("WebSocket: missing/invalid Upgrade or Connection header");
+            ws->state = WS_STATE_CLOSED;
+            return -1;
+        }
     }
 
     /* verify Sec-WebSocket-Accept */
@@ -304,16 +368,16 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
             ws->state = WS_STATE_CLOSED;
             return -1;
         }
-        found_hdr = 1;
     }
 
-    /* subprotocol negotiation */
+    /* subprotocol negotiation: the server echoes exactly one of the
+       tokens we offered, so match whole comma-separated tokens */
     {
         char *proto = ws_find_header((char *) ws->rxbuf, hdr_end,
                                      "Sec-WebSocket-Protocol");
-        if (proto && strstr(proto, WS_SUBPROTO_BINARY))
+        if (proto && ws_header_has_token(proto, WS_SUBPROTO_BINARY))
             ws->use_binary = 1;
-        else if (proto && strstr(proto, WS_SUBPROTO_TEXT))
+        else if (proto && ws_header_has_token(proto, WS_SUBPROTO_TEXT))
             ws->use_binary = 0;
         else {
             /* spec: if no subprotocol is agreed, behaviour is
@@ -321,11 +385,6 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
             ws->use_binary = 0;
             say("WebSocket: no IRCv3 subprotocol negotiated, using text frames");
         }
-    }
-
-    if (!found_hdr) { /* unreachable, keep compilers quiet */
-        ws->state = WS_STATE_CLOSED;
-        return -1;
     }
 
     /* keep any bytes the server pipelined after the headers */
@@ -404,6 +463,34 @@ int ws_send_line(WebSocket *ws, const char *line)
 
     return ws_send_frame(ws, ws->use_binary ? WS_OP_BIN : WS_OP_TEXT,
                          line, len);
+}
+
+/*
+ * Best-effort, never-blocking control-frame send: one write() on a
+ * temporarily non-blocking fd; partial writes and errors are ignored.
+ * Used for pong/close replies, where a dead or slow peer must never
+ * stall the client. Data frames keep the blocking path.
+ */
+static void ws_send_control_frame_nowait(WebSocket *ws, int opcode,
+                                         const void *payload, size_t paylen)
+{
+    size_t flen = 0;
+    unsigned char *frame = ws_build_frame(opcode, payload, paylen, &flen);
+    int flags;
+
+    if (!frame || ws->fd < 0)
+        return;
+    flags = fcntl(ws->fd, F_GETFL);
+    if (flags >= 0)
+        fcntl(ws->fd, F_SETFL, flags | O_NONBLOCK);
+    {
+        ssize_t n = write(ws->fd, frame, flen);
+
+        (void) n; /* best effort */
+    }
+    if (flags >= 0)
+        fcntl(ws->fd, F_SETFL, flags);
+    new_free((void *) &frame);
 }
 
 /* ------------------------------------------------------------------ */
@@ -516,14 +603,14 @@ static int ws_pump(WebSocket *ws)
                 unsigned char status[2];
                 status[0] = 0x03; /* 1000 */
                 status[1] = 0xE8;
-                ws_send_frame(ws, WS_OP_CLOSE, status, 2);
+                ws_send_control_frame_nowait(ws, WS_OP_CLOSE, status, 2);
                 ws->closed_sent = 1;
             }
             return 2;
 
         case WS_OP_PING:
             /* answer with the same payload (RFC 6455 5.5.2/5.5.3) */
-            ws_send_frame(ws, WS_OP_PONG, payload, paylen);
+            ws_send_control_frame_nowait(ws, WS_OP_PONG, payload, paylen);
             break;
 
         case WS_OP_PONG:
@@ -571,16 +658,21 @@ static int ws_pump(WebSocket *ws)
 
 ssize_t ws_read_line(WebSocket *ws, char *buf, size_t buflen)
 {
+    if (buflen == 0)
+        return -1;
+
     for (;;) {
         /* 1. hand out a queued line if we have one */
         if (ws->line_head < ws->nlines) {
-            char *line = ws->lines[ws->line_head++];
+            int idx = ws->line_head++;
+            char *line = ws->lines[idx];
             size_t n = strlen(line);
             if (n >= buflen)
                 n = buflen - 1;
             memcpy(buf, line, n);
             buf[n] = '\0';
             new_free((void *) &line);
+            ws->lines[idx] = NULL; /* consumed slot must not be freed twice */
             if (ws->line_head >= ws->nlines) {
                 ws->line_head = 0;
                 ws->nlines = 0;
@@ -643,7 +735,7 @@ int ws_close(WebSocket *ws)
             unsigned char status[2];
             status[0] = 0x03; /* 1000 */
             status[1] = 0xE8;
-            ws_send_frame(ws, WS_OP_CLOSE, status, 2);
+            ws_send_control_frame_nowait(ws, WS_OP_CLOSE, status, 2);
             ws->closed_sent = 1;
         }
         ws->state = WS_STATE_CLOSED;

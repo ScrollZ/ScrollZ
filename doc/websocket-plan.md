@@ -1,109 +1,212 @@
-# Plan: soporte de WebSocket en ScrollZ (IRCv3 websocket)
+# ScrollZ WebSocket support (IRCv3) — plan, status & next steps
 
-Spec objetivo: https://ircv3.net/specs/extensions/websocket (+ RFC 6455 para el handshake/framing).
+Spec: https://ircv3.net/specs/extensions/websocket (+ RFC 6455 for handshake/framing).
+Architecture decision: **Option A — native minimal RFC 6455 implementation**
+(`source/websocket.c` + `include/websocket.h` + `source/sha-1.c`).
 
-## 1. Estado actual (verificado en el código)
+---
 
-- **ScrollZ NO tiene soporte WebSocket** (grep de "websocket" no da resultados).
-- Arquitectura de red relevante:
-  - `include/server.h` — struct `Server`: descriptores `read`/`write`, `buffer`, y campos SSL opcionales (`enable_ssl`, sesión gnutls u openssl) tras `#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)`.
-  - `source/server.c:976` — `connect_to_server_direct()`: conexión TCP (con upgrade TLS opcional). También existe `connect_to_server_process()` (modo proceso auxiliar) — **fuera de alcance**.
-  - `source/server.c` (~l.430-480) — bucle de lectura/despacho: `dgets()` sobre `server_list[i].read` → `parse_server(lbuf)`. **Punto de integración principal en lectura.**
-  - `source/newio.c:199` — `dgets()`: lectura línea-a-línea sobre fd con buffer propio (`io_rec`); `SSL_dgets()` para TLS.
-  - Escritura: `send_to_server()` (formatea y escribe al fd del servidor, con variante SSL).
-- **SSL deshabilitado en el build actual** (`include/config.h` no define `HAVE_SSL`/`HAVE_OPENSSL`; configure tiene `--with-ssl` para GnuTLS). `wss://` depende de esto.
-- Hay `source/sha-256.c` pero **no hay SHA-1**, que el handshake RFC 6455 necesita para verificar `Sec-WebSocket-Accept`.
-- Build: flags de `Makefile.in`/`source/Makefile.in` (gnu17 + -Wno-error, ver skill scrollz-modern-build). El código nuevo debe compilar bajo esas flags.
+## Workflow rules (READ FIRST)
 
-## 2. Requisitos de la spec (resumen normativo)
+**Implement in chunks, one chunk per short session. Never try to do a whole
+phase — let alone several phases — in one long-running session; long sessions
+overflow the agent context and produce half-finished, unverified work.**
 
-- Subprotocolos WebSocket: `binary.ircv3.net` y `text.ircv3.net`. El cliente **DEBE** solicitar uno o ambos en orden de preferencia; el servidor **DEBE** soportar ambos.
-- Cada mensaje WS = **una única línea IRC**, **sin** `\r` ni `\n` finales.
-- Mensajes de texto deben ser UTF-8 válido; los binarios pueden llevar cualquier byte.
-- Tamaño máximo de mensaje reducido 2 bytes (510 por defecto en la parte sin tags, porque el servidor reañade CRLF).
-- Consideración de seguridad: **DEBEN** imponerse límites de tamaño de mensaje (anti-DoS).
-- Conexión vía URI `ws://host[:puerto]` / `wss://host[:puerto]` (HTTP upgrade; puertos 80/443 por defecto).
+For every chunk:
 
-## 3. Decisión de arquitectura
+1. Pick the **next unchecked chunk** below (top-to-bottom order).
+2. Implement **only that chunk**. Keep the diff small and focused.
+3. Verify: build must be clean (`make` in `source/`), and run the chunk's
+   stated check (test server, harness, regression).
+4. **Update this file in the same change**: tick the chunk's checkboxes,
+   update the Status table and the "Current next step" section, and note the
+   date of verification in the Compliance audit if protocol behavior changed.
+5. Commit the chunk separately.
+6. Stop. Do not start the next chunk in the same session.
 
-**Opción A (recomendada): implementación nativa mínima de RFC 6455** en `source/websocket.c` + `include/websocket.h`.
-- Motivos: encaja con el modelo fd/select/`dgets()` de ScrollZ; `ws://` no añade dependencias; `wss://` reutiliza la ruta SSL existente (gnutls/openssl); la spec es sencilla para uso IRC (frames de texto/binario, una línea por mensaje).
-- Coste: escribir y probar framing, enmascarado, fragmentación y frames de control (~600-900 líneas).
+A fresh session resumes by reading this file: Status table → "Current next
+step" → first unchecked chunk.
 
-**Opción B: libwebsockets** (apt: `libwebsockets-dev` 4.3.5 disponible en repos oficiales).
-- Robusto y mantenido, pero su event loop es de callbacks y choca con el `select()`/`dgets()` de ScrollZ; añade dependencia de runtime. Solo compensa si se quiere evitar escribir framing a mano.
+---
 
-**Opción C: proxy externo WS↔TCP** (p.ej. un relay local pequeño).
-- Cero cambios en el cliente, pero no es soporte nativo. Útil solo como parche temporal mientras se desarrolla la opción A.
+## Current status (verified against code, 2026-12-12)
 
-El resto del plan asume la **opción A**.
+| Area | State |
+|---|---|
+| Phase 0 — decisions & prerequisites | **DONE** (Option A; `binary.ircv3.net` preferred; `ws://` parsed in `/server`) |
+| Phase 1 — WS core + SHA-1 | **DONE**, spec-compliant, verified with standalone harness |
+| Phase 2a — `Server` struct, connect, handshake, close | **DONE** (handshake wired in `login_to_server()`, not `connect_to_server_direct()`; works equivalently) |
+| Phase 2b — read path | **DONE** — `do_server()` read loop uses `ws_read_line()` when `ws_mode` (select() peek, 1s budget, same contract as `dgets()`); verified in-client + harness |
+| Phase 2c — write path | **PARTIAL** — `ws_send_line()` only used for the QUIT in `HandleClosedConn()`; `send_to_server()` still does raw `send()`/SSL writes |
+| Phase 2d — auto-reconnect | Implemented by design (reconnect rebinds `ws_new()` + re-handshakes) — **needs verification** after 2b/2c |
+| Phase 3 — config & UX (persistence, flag, help) | **NOT DONE** |
+| Phase 4 — `wss://` (TLS) | **NOT DONE** (`/server wss://` currently rejected with a message) |
+| Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
+| Phase 6 — documentation | **NOT DONE** |
 
-## 4. Fases
+**Known gap (until 2c):** the read path is integrated (server→client frames
+are decoded into IRC lines), but the write path still emits raw IRC bytes
+instead of masked frames — the peer rejects them as invalid frames
+(e.g. the test server logs `unknown opcode`), so NICK/USER/JOIN never reach
+the server. Incoming traffic (MOTD etc.) works end-to-end. Phase 2c is what
+makes the connection fully usable.
 
-### Fase 0 — Decisiones y prerrequisitos
-1. Preferencia de subprotocolo: **`binary.ircv3.net` primero**, `text.ircv3.net` de fallback. Motivo: ScrollZ maneja codificaciones no-UTF-8 vía iconv; los frames binarios evitan la restricción UTF-8 de la spec. (Decisión reversible.)
-2. `wss://` requiere SSL habilitado: `sudo apt install libgnutls28-dev` y `./configure --with-ssl` (ruta de código ya existente, hoy inactiva). El soporte `ws://` plano **no** requiere nada de esto.
-3. Sintaxis de conexión propuesta: aceptar esquema en el campo servidor (`/server ws://host` / `wss://host`) o una variable por servidor al estilo de `enable_ssl` (p.ej. `enable_ws` + parsing de URI en `add_to_server_list()`). Decidir en esta fase; lo más limpio es parsear `ws://`/`wss://` en `connect_to_server_direct()`.
+### Compliance audit vs. the IRCv3 websocket spec
 
-### Fase 1 — Núcleo WebSocket (`source/websocket.c`, `include/websocket.h`)
-1. **Handshake cliente** (estado HANDSHAKE):
-   - Request: `GET / HTTP/1.1`, `Host:`, `Upgrade: websocket`, `Connection: Upgrade`, `Sec-WebSocket-Key: <base64(16 bytes aleatorios)>` (aleatoriedad vía `getrandom()`/`/dev/urandom`), `Sec-WebSocket-Version: 13`, `Sec-WebSocket-Protocol: binary.ircv3.net, text.ircv3.net`.
-   - Response: esperar `101`, verificar `Sec-WebSocket-Accept == base64(SHA1(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"))`.
-   - **SHA-1**: añadir `source/sha-1.c` (implementación de dominio público ~150 líneas, mismo estilo que sha-256.c) — necesaria también cuando se compila sin SSL.
-   - Guardar el subprotocolo negociado (si el servidor no ecoa `Sec-WebSocket-Protocol`, fallback a texto según spec "implementation-defined": elegir `text.ircv3.net` y documentarlo).
-2. **Encoder de frames** (cliente→servidor): `FIN=1`, opcode `0x1` (texto) o `0x2` (binario) según subprotocolo negociado, `MASK=1` **obligatorio** (RFC 6455 §5.1) con máscara de 4 bytes aleatorios por frame, longitudes 7/16/64-bit. Una línea IRC por frame, **sin CRLF final**.
-3. **Decoder de frames** (servidor→cliente): los frames del servidor vienen sin máscara; manejar:
-   - frames de continuación (opcode `0x0`) con buffer de reensamblado,
-   - control: ping `0x9` → responder pong `0xA` con mismo payload; close `0x8` → marcar EOF/cierre,
-   - **límite de tamaño** (spec, seguridad): p.ej. 4096 bytes para líneas IRC; abortar conexión si se excede,
-   - buffering de lecturas parciales del fd (el patrón `buffer` ya existe en `Server`).
-4. Máquina de estados: HANDSHAKE → OPEN → CLOSING; API: `ws_client_handshake()`, `ws_send_line()`, `ws_read_line()` (devuelve una línea IRC completa o 0/EOS), `ws_close()`.
+| Requirement | Status | Where |
+|---|---|---|
+| Client requests `binary.ircv3.net`, `text.ircv3.net` in order of preference | DONE | `websocket.c: ws_client_handshake()` |
+| Verify `101` + `Upgrade`/`Connection` headers + `Sec-WebSocket-Accept` (SHA-1) | DONE | `websocket.c`, `sha-1.c` |
+| One IRC line per WS message, no trailing CR/LF | DONE | `ws_send_line()` strips trailing CR/LF |
+| Client→server frames masked (RFC 6455 §5.1) | DONE | `ws_build_frame()` |
+| Handle server fragmentation (cont. frames), ping→pong, close | DONE | `ws_pump()` |
+| Message size limit enforced (anti-DoS) | DONE | `WS_MAX_MESSAGE` = 4096 |
+| Non-minimal length encoding rejected (126/127 forms) | DONE | `ws_decode_frame()` |
+| Send close frame (1000) on disconnect | DONE (core) | `ws_close()` — wired into `HandleClosedConn()` |
+| Connection via `ws://` / `wss://` URIs, default ports 80/443 | PARTIAL | `ws://` parsed in `/server` (port 80 default); `wss://` rejected; port 443 pending (Phase 4) |
+| `wss://` TLS path | **MISSING** | Phase 4 — reuse gnutls/openssl code in `login_to_server()` |
+| Read path integration | DONE | Phase 2b — `ws_read_line()` in `do_server()` |
+| Write path integration (`send_to_server()`) | **MISSING** | Phase 2c |
+| Auto-reconnect with re-handshake | unverified | Phase 2d |
+| User-visible configuration (persistence, flag, help) | **MISSING** | Phase 3 |
 
-### Fase 2 — Integración con el resto del cliente
-1. `include/server.h`: añadir al struct `Server`: `int ws_mode; int ws_state; char ws_subproto[32]; unsigned char ws_mask[4];` y buffers rx/tx (punteros a malloc).
-2. `source/server.c` `connect_to_server_direct()`: si `ws_mode`:
-   - TCP connect (puerto 80/443 si no se especificó),
-   - upgrade TLS si `wss://` (reutilizar código SSL existente),
-   - `ws_client_handshake()`; si 101 →fd registrado en el select loop como siempre.
-3. Ruta de lectura (bucle server.c ~l.430-480): si `ws_mode`, obtener líneas con `ws_read_line()` en lugar de `dgets()`; respetar el contrato de `dgets()` (línea sin CRLF final, manejo de EOF) para que `parse_server()` no cambie.
-4. Ruta de escritura (`send_to_server()` y variantes SSL): si `ws_mode`, envolver la línea formateada en un frame enmascarado (`ws_send_line()`); manejar escrituras parciales.
-5. `close_server()`/`HandleClosedConn()`: enviar frame close (opcode 0x8, status 1000) best-effort antes de cerrar el fd.
-6. Reconexión automática (ruta `AUTO_RECONNECT` en server.c ~l.440-470 y `get_connected()`): rehacer handshake en cada reconexión.
+Verified working (2026-12-12): standalone harness (`tools/ws-test.c` +
+`tools/ws-test-server.py`) PASS: handshake, subprotocol negotiation,
+masking, echo round-trip, fragmented message reassembly, 16-bit length frames,
+ping→pong, clean close (status 1000). In-client integration run
+(`./source/scrollz -d -q -n -t` + `/server ws://127.0.0.1:9001`):
+handshake + `binary.ircv3.net` negotiated, 375/001/002 displayed, fragmented
+376 reassembled (triggers `ScrollZLoad()`; display suppressed by
+default `SHOW_END_OF_MSGS=0`). Full project builds clean (`sha-1.o`/
+`websocket.o` already in `source/Makefile.in` OBJECTS; gnu17 + `-Wno-error`
+flags).
 
-### Fase 3 — Configuración y UX
-1. Parsing de `ws://`/`wss://` (y puerto explícito) en el comando de conexión / `add_to_server_list()`.
-2. Persistencia: formato de `read_server_file()`/guardado de servidor compatible hacia atrás (campo nuevo opcional al final).
-3. Variable/flag visible al usuario (p.ej. `/set USE_WEBSOCKET` o flag en `/server`), estilo `enable_ssl`.
+---
 
-### Fase 4 — Build
-- `ws://` no requiere cambios de configure (sin librerías nuevas).
-- `wss://` reutiliza `--with-ssl` (ya existe en configure.in l.1303+); dependencia apt: `libgnutls28-dev` (repo oficial, candidato 3.8.12).
-- Añadir `source/sha-1.c` a la lista OBJECTS de `source/Makefile.in` (y regenerar vía `./configure`, o editar ambos `.in` como con los CFLAGS).
-- Verificar que todo compila con las flags del Makefile (gnu17 + -Wno-error...).
+## Current next step
 
-### Fase 5 — Pruebas
-1. **Servidor de pruebas local**: `tools/ws-test-server.py` en Python 3 stdlib (socket, base64, hashlib, struct — sin pip): handshake con verificación de accept, acepta `binary.ircv3.net`, envía líneas IRC de prueba (una por frame), responde a PING/NICK/USER, prueba ping/pong y close.
-2. Prueba manual: `/server ws://127.0.0.1:9001` contra ese servidor; verificar registro, eco, ping/pong, cierre limpio.
-3. Round-trip de framing: caso pequeño (p.ej. target `wstest` en source/Makefile o prueba en ircbug) para encode/decode de frames con longitudes 7/16/64-bit y fragmentación.
-4. Red real (opcional): red pública con soporte WS (p.ej. un servidor Erg/InspIRCd con listener websocket) para validación end-to-end con CAP/SASL normales.
-5. Regresión: conexiones TCP/SSL normales siguen funcionando (código WS inerte cuando `ws_mode=0`).
+**Chunk 2c — write path** (`send_to_server()` → `ws_send_line()`). See below.
 
-### Fase 6 — Documentación
-- Actualizar `doc/ScrollZ.doc` / ayuda: sintaxis `ws://`/`wss://`, limitaciones (v1 solo modo directo, no ircio/ircflush/wserv).
+---
 
-## 5. Riesgos y notas
+## Remaining work (checklists)
 
-- **Enmascarado obligatorio** cliente→servidor: error de seguridad si se omite.
-- **SHA-1** para verificar el accept: sin él el handshake es inseguro a MITM; añadir sha-1.c propio (evita dependencia de openssl en builds sin SSL).
-- **Fragmentación y frames de control**: los servidores pueden fragmentar líneas largas (>125 bytes de payload con length de 7 bits... en realidad la fragmentación la decide el servidor); el reensamblado es la parte más sutil del decoder.
-- **wss://** amplía el alcance: depende de habilitar SSL (hoy desactivado). Estrategia: implementar y probar primero `ws://` contra servidor local; `wss://` después, reutilizando la ruta gnutls.
-- **Límite 510+2 bytes**: ScrollZ usa buffers mayores; no cambiar límites de línea en v1 (el servidor rechaza líneas largas de todas formas), pero documentarlo.
-- El modo `connect_to_server_process()` (proceso auxiliar) y `ircio`/`ircflush`/`wserv` quedan **fuera de alcance** en v1.
-- Estilo: código nuevo en ANSI C (el proyecto ya migró de K&R), compilar con las flags actuales; evitar VLAs.
+### Phase 2 — Integration into the connection lifecycle
 
-## 6. Estimación
+#### Chunk 2b — Read path (DONE 2026-12-12)
+- [x] `source/server.c` main read loop (`do_server()`, `dgets()` on
+      `server_list[i].read`): if `ws_mode`, use `ws_read_line()` into `bufptr`
+      instead of `dgets()`, respecting the same contract (line without CRLF,
+      0=EOF, -1=error) so `parse_server()` is unchanged. Note: `ws_read_line()`
+      keeps partial frames internally, so `add_to_server_buffer()` is skipped
+      for WS reads (`if (!ws_read)` guard on the `case -1:` path).
+- [x] Non-blocking guard: when no complete line is queued (`line_head >=
+      nlines`), peek the socket with `select()` (1s budget, same as
+      `dgets_timeout(1)`) before the blocking `read()` inside
+      `ws_read_line()`; timeout maps to `junk = -1` (existing `real_continue`
+      path). `dgets_errno = -1` on `ws_read_line() <= 0` for a sensible
+      "closed" message.
+- [x] Check: build clean (only pre-existing warnings); `/server
+      ws://127.0.0.1:9001` against `tools/ws-test-server.py`: handshake +
+      subprotocol OK, MOTD lines (375/001/002) appear, fragmented 376
+      reassembled (ScrollZLoad fires); `/nick` does NOT echo back — expected
+      until 2c (raw bytes are invalid frames, server logs `unknown opcode`).
+      Harness `tools/ws-test.c` PASS (ping→pong, masking, fragmentation,
+      16-bit lengths, clean close).
 
-- Fase 1 (núcleo WS + SHA-1): 1-2 días.
-- Fase 2 (integración): 1-2 días (la ruta de lectura/escritura con SSL+WS es la parte delicada).
-- Fases 3-6: 1 día.
-- Total orientativo: **3-5 días** de trabajo, con `ws://` fully funcional y probado antes de tocar `wss://`.
+#### Chunk 2c — Write path (NEXT)
+- [ ] `source/server.c` `send_to_server()` (~l.2777, and SSL variants): if
+      `ws_mode`, wrap the formatted line with `ws_send_line()` instead of
+      `send()`/`gnutls_record_send()`/`SSL_write()`; handle partial writes
+      (core already does blocking write-all).
+- [ ] Check: NICK/USER/JOIN/PING all round-trip against the test server;
+      plain TCP connections unaffected. **Then update this file + commit.**
+
+#### Chunk 2d — Auto-reconnect verification
+- [ ] `AUTO_RECONNECT` path (~l.453-484) + `get_connected()`: confirm that
+      reconnect rebinds a fresh `WebSocket` (done in
+      `connect_to_server_direct()`) and re-runs `ws_client_handshake()` (done
+      in `login_to_server()`); fix anything broken.
+- [ ] Check: kill test server, watch client reconnect and re-handshake;
+      `ws_free()` on the old state, no leaks. **Then update this file + commit.**
+
+### Phase 3 — Configuration & UX
+- [ ] Formal URI parsing: `ws://host[:port]` persisted in the server list;
+      backward-compatible storage (`read_server_file()` — optional trailing
+      field or derived from name).
+- [ ] User-facing flag/setting following the `enable_ssl` pattern.
+- [ ] Help text: `doc/ScrollZ.doc` entry for ws/wss syntax.
+
+### Phase 4 — `wss://` (TLS)
+- [ ] In `connect_to_server_direct()` / `login_to_server()`: if `wss://` and
+      SSL enabled (`HAVE_SSL`/`HAVE_OPENSSL`), perform TLS upgrade (reuse the
+      gnutls / openssl code paths from `login_to_server()`) **before**
+      `ws_client_handshake()`; route all WS I/O through the SSL read/write
+      helpers (check how `SSL_dgets`/send variants are dispatched).
+- [ ] Default port 443 for `wss://` when none given.
+- [ ] Error if `wss://` requested but built without SSL (replace the current
+      "not supported yet" rejection with a real implementation + fallback
+      error).
+- [ ] Dependency: `libgnutls28-dev` + `./configure --with-ssl` (already in
+      configure.in). Test with a local TLS-terminating WS server or stunnel.
+
+### Phase 5 — Testing & hardening
+- [ ] Re-run `tools/ws-test` + extend test server: 64-bit length frames,
+      oversized-message rejection, close mid-message.
+- [ ] Optional: real network (Erg/InspIRCd with WS listener) end-to-end with
+      CAP/SASL.
+- [ ] Regression: plain TCP and SSL connections still fine.
+
+### Phase 6 — Documentation
+- [ ] `doc/ScrollZ.doc`: ws/wss syntax, defaults, limitations (v1: direct
+      mode only; no ircio/ircflush/wserv process mode).
+- [ ] Update `ScrollZ.addon` / ChangeLog if the project convention requires.
+
+---
+
+## Background (from the original plan)
+
+### Spec requirements (normative summary)
+
+- Subprotocols: `binary.ircv3.net` and `text.ircv3.net`; client MUST request
+  one or both in order of preference. Decision: **binary first** (ScrollZ
+  handles non-UTF-8 via iconv; binary frames avoid the UTF-8 restriction).
+- Each WS message = one IRC line, **no** trailing `\r`/`\n`.
+- Client→server frames MUST be masked (RFC 6455 §5.1).
+- Message size limits MUST be enforced (anti-DoS) → `WS_MAX_MESSAGE` = 4096.
+- URIs `ws://host[:port]` / `wss://host[:port]`, default ports 80/443.
+- Line length reduced by 2 bytes server-side (510 default, no tags) because
+  the server re-adds CRLF; do not change ScrollZ's line buffers in v1.
+
+### Architecture
+
+Option A chosen: native minimal RFC 6455 implementation. Fits ScrollZ's
+fd/select/`dgets()` model; `ws://` adds no dependencies; `wss://` reuses the
+existing (currently disabled) gnutls/openssl paths. Rejected: libwebsockets
+(callback event loop clashes with select/`dgets()`, runtime dependency) and
+external WS↔TCP proxy (not native support).
+
+### Risks & notes
+
+- **Masking** client→server is a security requirement; never omit.
+- **SHA-1** (`source/sha-1.c`, added) verifies `Sec-WebSocket-Accept`; needed
+  even in builds without SSL.
+- **Fragmentation/control frames** reassembly is the subtlest part of the
+  decoder (handled in `ws_pump()`).
+- Out of scope for v1: `connect_to_server_process()` (helper process),
+  `ircio`/`ircflush`/`wserv`.
+- Style: ANSI C, no VLAs, compile with current Makefile flags
+  (gnu17 + `-Wno-error`); edit both `Makefile.in` files if objects change.
+
+### Test harness
+
+- `tools/ws-test-server.py` — Python 3 stdlib WS test server (handshake with
+  accept verification, `binary.ircv3.net`, test IRC lines, ping/pong, close).
+- `tools/ws-test.c` — standalone C harness (build via `source/Makefile`
+  target or manually) exercising framing edge cases.
+
+### Estimation (original, pre-integration)
+
+Phase 1: 1-2 days (done). Phase 2: 1-2 days. Phases 3-6: ~1 day.
+Remaining: effectively Phases 2b-6, with `ws://` fully working before
+touching `wss://`.
