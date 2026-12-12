@@ -1342,7 +1342,7 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
         char    cbuf[COLORIZED_CHANNEL_LEN];
 #endif
         char    tmpbuf1[mybufsize / 2];
-        Window *(*func)();
+        Window *(*func)(const char *, ...);
         ChannelList *chan;
 	NickList *joiner;
         Window *oldwin, *w = NULL;
@@ -1353,8 +1353,8 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
         if (get_int_var(HIGH_ASCII_VAR)) thing = "ì";
 #endif /* HAVE_ICONV_H */
         else thing = "*";
-        if (Stamp == 2) func = (Window *(*)()) say;
-        else func = (Window *(*)()) put_it;
+        if (Stamp == 2) func = (Window *(*)(const char *, ...)) say;
+        else func = (Window *(*)(const char *, ...)) put_it;
 /****************************************************************************/
         if (cmd && *cmd)
 	{
