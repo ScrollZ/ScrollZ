@@ -17,13 +17,11 @@
 #include <openssl/opensslv.h>
 #endif
 
-#ifndef TRUE
-#define TRUE 0 
-#endif
-
-#ifndef FALSE
-#define FALSE 1
-#endif
+/* Chunk 7c (audit S5): the inverted "TRUE 0 / FALSE 1" defines that
+ * used to live here are removed.  Nothing in the build consumed them
+ * (the only other TRUE/FALSE users are ncurses' own, via term.c, and
+ * the never-compiled rijndael reference code), and leaving them in
+ * was a landmine for any future code. */
 
 #define CHK_NULL(x) if ((x)==NULL) { say("SSL error - NULL data form server"); return; }
 #define CHK_ERR(err, s) if ((err)==-1) { say("SSL prime error - %s", s); return; }

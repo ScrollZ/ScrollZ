@@ -1127,23 +1127,30 @@ void SetSSLPriority(char *priority)
 #if defined(HAVE_SSL)
     const char *errpos;
     char tmpbuf[mybufsize / 4];
-    char tmpbuf2[mybufsize / 4];
     gnutls_session_t session;
 
     gnutls_init(&session, GNUTLS_CLIENT);
     if (gnutls_priority_set_direct(session, priority, &errpos) != GNUTLS_E_SUCCESS) {
-        strcpy(tmpbuf, "Invalid priority string");
-        if (errpos) {
-            sprintf(tmpbuf2, " at position %d", errpos - priority);
-            strcat(tmpbuf, tmpbuf2);
-        }
+        /* Chunk 7c: bounded formatting only - was an unbounded
+         * strcpy/sprintf/strcat dance through a second buffer. */
+        if (errpos)
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "Invalid priority string at position %d",
+                     (int) (errpos - priority));
+        else
+            snprintf(tmpbuf, sizeof(tmpbuf), "Invalid priority string");
         say("%s", tmpbuf);
         set_string_var(SSL_PRIORITY_STRING_VAR, NULL);
     }
     else set_string_var(SSL_PRIORITY_STRING_VAR, priority);
     gnutls_deinit(session);
+#elif defined(HAVE_OPENSSL)
+    /* Chunk 7c: was "compiled without GnuTLS support" on OpenSSL
+     * builds, which is misleading - the OpenSSL backend simply does
+     * not use GnuTLS priority strings. */
+    say("SSL_PRIORITY_STRING has no effect - this build uses the OpenSSL backend, which does not use GnuTLS priority strings");
 #else
-    say("SSL_PRIORITY_STRING has no effect - this version was compiled without GnuTLS support");
+    say("SSL_PRIORITY_STRING has no effect - this version was compiled without SSL support");
 #endif
 }
 

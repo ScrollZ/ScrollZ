@@ -1673,6 +1673,15 @@ done:
 
 /* Verify certificate validity with OpenSSL, return non-zero if not valid */
 #if defined(HAVE_OPENSSL)
+/* Chunk 7c: OpenSSL reports a single X509_V_ERR_* code from
+ * SSL_get_verify_result() (unlike GnuTLS, whose certstatus is a
+ * bit-flag set), so equality is the correct test here - a bitwise
+ * '&' would produce false positives on these codes.  Codes not
+ * listed below therefore slip past the friendly messages, but the
+ * trailing certstatus != X509_V_OK check still fails closed and
+ * appends OpenSSL's own error string as a fallback, so the caller's
+ * rejection message is never just "N/A".  (Message quality only -
+ * the verdict was already fail closed.) */
 #define SZCERTCHK(status, flag, string) \
         if (status == flag) { \
             if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) \
@@ -1752,8 +1761,26 @@ int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char 
         return(1);
     }
 
-    if (certstatus != X509_V_OK)
+    if (certstatus != X509_V_OK) {
+        /* Chunk 7c: fail closed for every non-OK code, including
+         * combined/unlisted ones (the SZCERTCHK rows above only
+         * cover the common single codes).  Give the user something
+         * specific instead of the generic "N/A" when verification
+         * is ON, and a warning when it is OFF - matching what the
+         * listed codes above do.  Message quality only: the verdict
+         * (return 1 = not valid) is unchanged; the caller still
+         * decides whether to disconnect based on
+         * SSL_VERIFY_CERTIFICATE. */
+        if (errorstr && !*errorstr) {
+            if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR))
+                say("Certificate for %s is not valid: %s",
+                    servername,
+                    X509_verify_cert_error_string(certstatus));
+            malloc_strcat(errorstr,
+                          (char *) X509_verify_cert_error_string(certstatus));
+        }
         return(1);
+    }
 
     return(0);
 }
