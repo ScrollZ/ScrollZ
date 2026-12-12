@@ -1821,9 +1821,25 @@ login_to_server(int server)
 
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
-                                                       cafile,
-                                                       GNUTLS_X509_FMT_PEM);
+                err = gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
+                                                            cafile,
+                                                            GNUTLS_X509_FMT_PEM);
+                if (err != GNUTLS_E_SUCCESS) {
+                    /* Chunk 7a: fail closed - the configured CA bundle
+                     * could not be loaded, so the peer certificate cannot
+                     * be verified against it.  Previously the return value
+                     * was ignored and the connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        gnutls_strerror(err));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        gnutls_certificate_free_credentials(server_list[server].xcred);
+                        server_list[server].xcred = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             gnutls_init(&server_list[server].session, GNUTLS_CLIENT);
@@ -1866,20 +1882,33 @@ login_to_server(int server)
 
             err = gnutls_certificate_verify_peers2(server_list[server].session,
                                                    &certstatus);
-            if (err == GNUTLS_E_SUCCESS) {
-                if (CheckCertValidityGnuTLS(server_list[server].name,
-                                           certstatus,
-                                           server_list[server].session,
-                                           &errorstr)) {
-                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
-                        close_server(server, empty_string);
-                        say("Connection closed from %s: %s",
-                            server_list[server].name,
-                            errorstr ? errorstr : "N/A");
-                        new_free(&errorstr);
-                        return;
-                    }
+            if (err != GNUTLS_E_SUCCESS) {
+                /* Chunk 7a: fail closed - a failed verification call (e.g.
+                 * the server presented no certificate at all) counts as a
+                 * verification failure.  Previously this was silently
+                 * skipped (fail open). */
+                say("SSL: certificate verification failed with %s: %s",
+                    server_list[server].name, gnutls_strerror(err));
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                        server_list[server].name);
+                    close_server(server, empty_string);
+                    return;
                 }
+            } else if (CheckCertValidityGnuTLS(server_list[server].name,
+                                              certstatus,
+                                              server_list[server].session,
+                                              &errorstr)) {
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    close_server(server, empty_string);
+                    say("Connection closed from %s: %s",
+                        server_list[server].name,
+                        errorstr ? errorstr : "N/A");
+                    new_free(&errorstr);
+                    return;
+                }
+                new_free(&errorstr);
+            } else {
                 new_free(&errorstr);
             }
 #elif defined(HAVE_OPENSSL)
@@ -1914,9 +1943,26 @@ login_to_server(int server)
             SSL_CTX_set_default_verify_paths(server_list[server].ctx);
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                SSL_CTX_load_verify_locations(server_list[server].ctx,
-                                              cafile,
-                                              NULL);
+                if (!SSL_CTX_load_verify_locations(server_list[server].ctx,
+                                                   cafile,
+                                                   NULL)) {
+                    /* Chunk 7a: fail closed - the configured CA bundle
+                     * could not be loaded, so the peer certificate cannot
+                     * be verified against it.  Previously the return value
+                     * was ignored and the connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        ERR_error_string(ERR_get_error(), NULL));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        SSL_free(server_list[server].ssl_fd);
+                        server_list[server].ssl_fd = NULL;
+                        SSL_CTX_free(server_list[server].ctx);
+                        server_list[server].ctx = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             SSL_set_fd(server_list[server].ssl_fd, server_list[server].read);
@@ -1938,7 +1984,24 @@ login_to_server(int server)
 #else
             cert = SSL_get_peer_certificate(server_list[server].ssl_fd);
 #endif
-            if (cert) {
+            if (!cert) {
+                /* Chunk 7a: fail closed - a missing peer certificate is a
+                 * hard failure when verification is enabled.  Previously
+                 * the whole check was skipped for a NULL cert (fail open). */
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: %s presented no certificate - rejecting "
+                        "(SSL_VERIFY_CERTIFICATE is ON)",
+                        server_list[server].name);
+                    SSL_free(server_list[server].ssl_fd);
+                    server_list[server].ssl_fd = NULL;
+                    SSL_CTX_free(server_list[server].ctx);
+                    server_list[server].ctx = NULL;
+                    close_server(server, empty_string);
+                    return;
+                }
+                say("SSL: %s presented no certificate",
+                    server_list[server].name);
+            } else {
                 certstatus = SSL_get_verify_result(server_list[server].ssl_fd);
                 if (CheckCertValidityOpenSSL(server_list[server].name,
                                              certstatus,

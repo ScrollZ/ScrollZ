@@ -1153,11 +1153,15 @@ void SetSSLCAFile(char *filepath)
     FILE *fpx;
 
     if (filepath) {
-        if ((fpx = fopen(filepath, "ro"))) {
+        /* Chunk 7a: "r", not "ro" ("o" is not a valid POSIX mode
+         * character), and make the failure visible instead of silently
+         * clearing the variable. */
+        if ((fpx = fopen(filepath, "r"))) {
             fclose(fpx);
             set_string_var(SSL_CA_FILE_VAR, filepath);
             return;
         }
+        say("SSL_CA_FILE: cannot open %s: %s", filepath, strerror(errno));
     }
     set_string_var(SSL_CA_FILE_VAR, NULL);
 #else
