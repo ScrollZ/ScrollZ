@@ -804,4 +804,15 @@
   TLS 1.3.
 
   The GnuTLS backend does not currently negotiate post-quantum key
-  exchange (see the ScrollZ project plan, chunk 8b).
+  exchange.  This was measured against GnuTLS 3.8.12: even when the
+  peer offers the X25519MLKEM768 group, a GnuTLS client falls back to
+  classical ECDHE.  GnuTLS 3.8.x has no post-quantum key-agreement
+  groups at all (its ML-DSA support covers post-quantum signatures
+  only), so no priority-string change can enable post-quantum key
+  exchange on that backend; ScrollZ therefore keeps the GnuTLS
+  default priority, which is modern (TLS 1.3/1.2 only, no anonymous,
+  export-grade or legacy block ciphers).  Post-quantum TLS on a
+  GnuTLS build will require a newer upstream GnuTLS release that
+  supports hybrid ML-KEM key exchange; ScrollZ will revisit when such
+  a release exists.  Until then, the OpenSSL backend is the
+  post-quantum-capable one.

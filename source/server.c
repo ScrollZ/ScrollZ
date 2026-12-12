@@ -1941,7 +1941,30 @@ login_to_server(int server)
              * if set (falling back to the GnuTLS default if it fails to
              * parse); otherwise use the GnuTLS default priority, which on
              * modern GnuTLS already excludes SSLv2/SSLv3, anonymous and
-             * export-grade cipher suites. */
+             * export-grade cipher suites.
+             *
+             * Post-quantum posture (Chunk 8b, audit item S9, 2026-12-12):
+             * measured on this host against GnuTLS 3.8.12:
+             *   - The effective default priority is GnuTLS's built-in
+             *     string NORMAL:-VERS-ALL:+VERS-TLS1.3:+VERS-TLS1.2:
+             *     +VERS-DTLS1.2:%PROFILE_MEDIUM (TLS 1.3/1.2/DTLS 1.2
+             *     only; no ANON/EXP/NULL/RC4/3DES/MD5 suites), so the
+             *     baseline is modern.
+             *   - GnuTLS 3.8.12 has NO post-quantum key exchange: an
+             *     OpenSSL 3.5.5 server offering X25519MLKEM768
+             *     negotiated ECDHE-SECP256R1 with a GnuTLS 3.8.12
+             *     client.  The ML-KEM strings inside libgnutls are
+             *     OID/display-name table entries, not negotiable KEM
+             *     groups; SIGN-ML-DSA-* are PQ *signatures* (nettle),
+             *     and the GNUTLS_FIPS140_* symbols are self-test
+             *     plumbing.  There is no group/priority policy that
+             *     can enable PQ KX here.
+             * Decision: no change needed or possible in ScrollZ - PQ
+             * TLS on the GnuTLS build requires a newer upstream
+             * GnuTLS.  Revisit trigger: a GnuTLS release exposing
+             * hybrid ML-KEM key-exchange groups; until then the
+             * OpenSSL backend is the PQ-capable one (see the OpenSSL
+             * block below).  See doc/ScrollZ.doc section 8.5. */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;

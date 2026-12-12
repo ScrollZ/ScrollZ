@@ -14,3 +14,5 @@ source/cscope.out
 source/depend.mk
 source/tags
 source/wterm.c
+__pycache__/
+*.pyc
