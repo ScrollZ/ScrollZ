@@ -3,8 +3,10 @@
  * implementing the IRCv3 websocket specification:
  * https://ircv3.net/specs/extensions/websocket
  *
- * Phase 1: standalone core (handshake, framing, masking, control
- * frames). Integration with server.c/newio.c happens in Phase 2.
+ * For wss:// the TLS upgrade happens before ws_client_handshake()
+ * runs; afterwards all socket I/O is routed through the optional TLS
+ * transport hooks (see ws_set_ssl()) instead of raw read()/write()
+ * on the fd.
  */
 
 #ifndef _websocket_h_
@@ -68,6 +70,16 @@ typedef struct WebSocket {
 
     int closed_sent;
     int closed_recv;
+
+    /*
+     * Optional TLS transport (wss://), attached via ws_set_ssl().
+     * When the hooks are set, every read/write on this connection
+     * goes through them instead of raw read()/write() on fd.
+     */
+    void *ssl_handle;
+    ssize_t (*ssl_read)(void *handle, void *buf, size_t len);
+    ssize_t (*ssl_write)(void *handle, const void *buf, size_t len);
+    int (*ssl_pending)(void *handle);
 } WebSocket;
 
 WebSocket *ws_new(int fd);
@@ -76,11 +88,26 @@ void       ws_free(WebSocket *ws);
 /*
  * Perform the client side of the RFC 6455 handshake on ws->fd (which
  * must already be a connected TCP socket; for wss:// the TLS upgrade
- * must have happened before calling this). Requests both IRCv3
- * subprotocols, preferring binary. Returns 0 on success, -1 on error
- * (message reported via say()).
+ * must have happened before calling this, with the TLS transport
+ * attached via ws_set_ssl() so the handshake I/O goes through it).
+ * Requests both IRCv3 subprotocols, preferring binary. Returns 0 on
+ * success, -1 on error (message reported via say()).
  */
 int ws_client_handshake(WebSocket *ws, const char *host, int port);
+
+/*
+ * ws_set_ssl -- attach (or, by passing NULL hooks, detach) a TLS
+ * transport: from then on all WebSocket I/O for this connection goes
+ * through the hooks instead of raw read()/write() on fd.  handle is
+ * opaque (gnutls_session_t* or SSL*); pending_fn reports whether
+ * decrypted data already sits in the TLS layer's buffers, which
+ * select() on fd would not reveal.  The caller owns the TLS session
+ * and must detach or destroy the WebSocket before tearing it down.
+ */
+void ws_set_ssl(WebSocket *ws, void *handle,
+                ssize_t (*read_fn)(void *, void *, size_t),
+                ssize_t (*write_fn)(void *, const void *, size_t),
+                int (*pending_fn)(void *));
 
 /*
  * Return the next complete IRC line (one WebSocket message) in buf,

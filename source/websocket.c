@@ -14,8 +14,10 @@
  *     enforced as a DoS measure (spec security considerations).
  *
  * This is Phase 1: a standalone core. Phase 2 wires it into server.c /
- * newio.c (dgets replacement, send_to_server, reconnects, TLS upgrade
- * for wss:// which reuses the existing gnutls/openssl code paths).
+ * newio.c (dgets replacement, send_to_server, reconnects).  For wss://
+ * the TLS upgrade happens before ws_client_handshake(); afterwards all
+ * socket I/O is routed through the optional TLS transport hooks set by
+ * ws_set_ssl() instead of raw read()/write() on the fd.
  *
  * Note on blocking: ws_read_line() blocks on read() like the legacy
  * dgets() path; timeout support (dgets_timeout style) is a Phase 2
@@ -97,10 +99,20 @@ static void ws_b64_encode(const unsigned char *in, size_t len, char *out)
     out[o] = '\0';
 }
 
-static int ws_write_all(int fd, const unsigned char *buf, size_t len)
+/*
+ * Write everything, honouring short writes and EINTR.  With a TLS
+ * transport attached (wss://) the bytes go through ssl_write() instead
+ * of the raw socket.
+ */
+static int ws_write_all(WebSocket *ws, const unsigned char *buf, size_t len)
 {
     while (len > 0) {
-        ssize_t n = write(fd, buf, len);
+        ssize_t n;
+
+        if (ws->ssl_write)
+            n = ws->ssl_write(ws->ssl_handle, buf, len);
+        else
+            n = write(ws->fd, buf, len);
         if (n < 0) {
             if (errno == EINTR)
                 continue;
@@ -224,6 +236,20 @@ void ws_free(WebSocket *ws)
     new_free((void *) &ws);
 }
 
+void
+ws_set_ssl(WebSocket *ws, void *handle,
+           ssize_t (*read_fn)(void *, void *, size_t),
+           ssize_t (*write_fn)(void *, const void *, size_t),
+           int (*pending_fn)(void *))
+{
+    if (!ws)
+        return;
+    ws->ssl_handle = handle;
+    ws->ssl_read = read_fn;
+    ws->ssl_write = write_fn;
+    ws->ssl_pending = pending_fn;
+}
+
 /* ------------------------------------------------------------------ */
 /* handshake                                                           */
 /* ------------------------------------------------------------------ */
@@ -275,7 +301,7 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
         host, port, key_b64, WS_SUBPROTO_BINARY, WS_SUBPROTO_TEXT);
 
     ws->state = WS_STATE_HANDSHAKE;
-    if (ws_write_all(ws->fd, (const unsigned char *) req, (size_t) reqlen)) {
+    if (ws_write_all(ws, (const unsigned char *) req, (size_t) reqlen)) {
         say("WebSocket: handshake request write failed: %s", strerror(errno));
         new_free((void *) &req);
         ws->state = WS_STATE_CLOSED;
@@ -307,8 +333,14 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
             return -1;
         }
         {
-            ssize_t n = read(ws->fd, ws->rxbuf + ws->rxlen,
-                             ws->rxcap - ws->rxlen);
+            ssize_t n;
+
+            if (ws->ssl_read)
+                n = ws->ssl_read(ws->ssl_handle, ws->rxbuf + ws->rxlen,
+                                 ws->rxcap - ws->rxlen);
+            else
+                n = read(ws->fd, ws->rxbuf + ws->rxlen,
+                         ws->rxcap - ws->rxlen);
             if (n == 0) {
                 say("WebSocket: connection closed during handshake");
                 ws->state = WS_STATE_CLOSED;
@@ -443,7 +475,7 @@ static int ws_send_frame(WebSocket *ws, int opcode, const void *payload,
 
     if (!frame)
         return -1;
-    r = ws_write_all(ws->fd, frame, flen);
+    r = ws_write_all(ws, frame, flen);
     new_free((void *) &frame);
     if (r)
         ws->state = WS_STATE_CLOSED;
@@ -470,6 +502,10 @@ int ws_send_line(WebSocket *ws, const char *line)
  * temporarily non-blocking fd; partial writes and errors are ignored.
  * Used for pong/close replies, where a dead or slow peer must never
  * stall the client. Data frames keep the blocking path.
+ *
+ * Over TLS (wss://) the O_NONBLOCK trick is not used: a partially
+ * written TLS record cannot safely be resumed later, and control
+ * frames are tiny, so the write goes through ssl_write() blocking.
  */
 static void ws_send_control_frame_nowait(WebSocket *ws, int opcode,
                                          const void *payload, size_t paylen)
@@ -480,6 +516,13 @@ static void ws_send_control_frame_nowait(WebSocket *ws, int opcode,
 
     if (!frame || ws->fd < 0)
         return;
+    if (ws->ssl_write) {
+        ssize_t n = ws->ssl_write(ws->ssl_handle, frame, flen);
+
+        (void) n; /* best effort */
+        new_free((void *) &frame);
+        return;
+    }
     flags = fcntl(ws->fd, F_GETFL);
     if (flags >= 0)
         fcntl(ws->fd, F_SETFL, flags | O_NONBLOCK);
@@ -694,8 +737,14 @@ ssize_t ws_read_line(WebSocket *ws, char *buf, size_t buflen)
             ws_grow_uchar(&ws->rxbuf, &ws->rxcap, ws->rxlen + 1024))
             return -1;
         {
-            ssize_t n = read(ws->fd, ws->rxbuf + ws->rxlen,
-                             ws->rxcap - ws->rxlen);
+            ssize_t n;
+
+            if (ws->ssl_read)
+                n = ws->ssl_read(ws->ssl_handle, ws->rxbuf + ws->rxlen,
+                                 ws->rxcap - ws->rxlen);
+            else
+                n = read(ws->fd, ws->rxbuf + ws->rxlen,
+                         ws->rxcap - ws->rxlen);
             if (n == 0) {
                 ws->state = WS_STATE_CLOSED;
                 return 0;

@@ -85,6 +85,14 @@ int SSLconnect = 0;
 	 * connect_to_server_direct().
 	 **************************************************************/
 int WSconnect = 0;
+/**** WebSocket (IRCv3 wss://) support *****************************
+	 * Set by /server when a wss:// URI is given: the connection is
+	 * upgraded to TLS (before the WebSocket handshake) and defaults
+	 * to port 443 when no port is given.
+	 **************************************************************/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+int WSSconnect = 0;
+#endif
 /****************************************************************************/
 
 static	void	add_to_server_buffer _((int, char *));
@@ -378,7 +386,16 @@ do_server(fd_set *rd, fd_set *wd)
 				WebSocket *wsp = server_list[from_server].ws;
 
 				ws_read = 1;
-				if (wsp->line_head >= wsp->nlines)
+				/*
+				 * For wss:// decrypted data can sit in the
+				 * TLS layer's buffers, which select() on
+				 * the fd does not reveal; only peek when
+				 * the line queue is empty and nothing is
+				 * pending in the TLS layer.
+				 */
+				if (wsp->line_head >= wsp->nlines &&
+				    (!wsp->ssl_pending ||
+				     !wsp->ssl_pending(wsp->ssl_handle)))
 				{
 					fd_set	prd;
 					struct timeval tv;
@@ -1002,7 +1019,8 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
  *
  * which is stored as a regular entry flagged as a WebSocket server
  * (enable_ws), using port 80 when no port is given.  wss:// works the
- * same way with the default port 443 (TLS support comes later).
+ * same way with the default port 443 and is additionally flagged as an
+ * SSL server so the connection is upgraded to TLS.
  *
  * Note also that this routine mucks around with the server string passed to it,
  * so make sure this is ok .
@@ -1029,10 +1047,15 @@ build_server_list(char *servers)
 /**** WebSocket (IRCv3 ws://) support ******************************
 		 * Accept an optional ws:// or wss:// URI scheme on the host,
 		 * remember the request, and fall back to the IRCv3 default
-		 * ports (80/443) when no port is given.
+		 * ports (80/443) when no port is given.  wss:// entries are
+		 * additionally flagged enable_ssl so login_to_server() upgrades
+		 * the connection to TLS before the WebSocket handshake.
 		 **************************************************************/
 			int	is_ws = 0;
 			int	default_port = irc_port;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			int	is_wss = 0;
+#endif
 
 			if (!strncasecmp(host, "ws://", 5))
 			{
@@ -1045,6 +1068,9 @@ build_server_list(char *servers)
 				host += 6;
 				is_ws = 1;
 				default_port = 443;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+				is_wss = 1;
+#endif
 			}
 /****************************************************************************/
 			parse_server_info(&host, &port, &password, &nick, &group);
@@ -1059,7 +1085,14 @@ build_server_list(char *servers)
 			add_to_server_list(host, port_num, password, nick, group, 0);
 /**** WebSocket (IRCv3 ws://) support: flag the stored entry ****/
 			if (is_ws && from_server >= 0 && from_server < number_of_servers)
+			{
 				server_list[from_server].enable_ws = 1;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+				/* wss://: TLS upgrade before the WS handshake */
+				if (is_wss)
+					server_list[from_server].enable_ssl = 1;
+#endif
+			}
 		}
 		servers = rest;
 	}
@@ -1461,6 +1494,7 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                         SSLconnect = 0;
+                        WSSconnect = 0;
                         if (*server_name == '!') server_list[server_index].enable_ssl = 1;
 #endif
 /****************************************************************************/
@@ -1498,11 +1532,12 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 		}
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                if (SSLconnect || *server_name == '!' || server_list[from_server].enable_ssl) {
+                if (SSLconnect || WSSconnect || *server_name == '!' || server_list[from_server].enable_ssl) {
                     server_list[from_server].enable_ssl = 1;
                     server_list[from_server].flags |= SSL_CONNECT;
                 }
                 SSLconnect = 0;
+                WSSconnect = 0;
 #endif
 /****************************************************************************/
 		if (connect_next_nick)
@@ -1659,6 +1694,71 @@ char **errorstr;
         return(1);
 
     return(0);
+}
+#endif
+
+/**** WebSocket (IRCv3 wss://) support ******************************
+	 * login_to_server() upgrades the socket to TLS before the
+	 * WebSocket handshake; from then on websocket.c must never
+	 * read()/write() the fd directly.  Attach the session's
+	 * read/write/pending adapters to the WebSocket so all of its
+	 * I/O (handshake included) goes through the TLS layer.
+	 **************************************************************/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+#if defined(HAVE_SSL)
+static ssize_t
+ws_gnutls_read(void *handle, void *buf, size_t len)
+{
+    return gnutls_record_recv((gnutls_session_t) handle, buf, len);
+}
+
+static ssize_t
+ws_gnutls_write(void *handle, const void *buf, size_t len)
+{
+    return gnutls_record_send((gnutls_session_t) handle, buf, len);
+}
+
+static int
+ws_gnutls_pending(void *handle)
+{
+    return (int) gnutls_record_check_pending((gnutls_session_t) handle);
+}
+#elif defined(HAVE_OPENSSL)
+static ssize_t
+ws_openssl_read(void *handle, void *buf, size_t len)
+{
+    return (ssize_t) SSL_read((SSL *) handle, buf, (int) len);
+}
+
+static ssize_t
+ws_openssl_write(void *handle, const void *buf, size_t len)
+{
+    return (ssize_t) SSL_write((SSL *) handle, buf, (int) len);
+}
+
+static int
+ws_openssl_pending(void *handle)
+{
+    return SSL_pending((SSL *) handle);
+}
+#endif
+
+static void
+ws_attach_ssl(int server)
+{
+    WebSocket *ws = server_list[server].ws;
+
+    if (!ws || !server_list[server].enable_ssl)
+        return;
+#if defined(HAVE_SSL)
+    if (server_list[server].session)
+        ws_set_ssl(ws, (void *) server_list[server].session,
+                   ws_gnutls_read, ws_gnutls_write, ws_gnutls_pending);
+#elif defined(HAVE_OPENSSL)
+    if (server_list[server].ssl_fd)
+        ws_set_ssl(ws, (void *) server_list[server].ssl_fd,
+                   ws_openssl_read, ws_openssl_write, ws_openssl_pending);
+#endif
 }
 #endif
 
@@ -2139,6 +2239,10 @@ servercmd(char *command, char *args, char *subargs)
 /****************************************************************************/
 /**** WebSocket (IRCv3 ws://) support ****/
         WSconnect = 0;
+/**** WebSocket (IRCv3 wss://) support ****/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+        WSSconnect = 0;
+#endif
 /****************************************************************************/
 	if ((server = next_arg(args, &args)) != NULL)
 	{
@@ -2210,7 +2314,8 @@ servercmd(char *command, char *args, char *subargs)
 /**** WebSocket (IRCv3 ws://) support ******************************
 		 * /server ws://host[:port] [password [nick]] -- strip the URI
 		 * scheme and remember that a WebSocket connection was asked
-		 * for. wss:// (TLS) is handled in a later phase.
+		 * for. wss:// does the same and upgrades the connection to
+		 * TLS (default port 443) before the WebSocket handshake.
 		 ***********************************************************/
 		if (!strncasecmp(server, "ws://", 5))
 		{
@@ -2219,8 +2324,14 @@ servercmd(char *command, char *args, char *subargs)
 		}
 		else if (!strncasecmp(server, "wss://", 6))
 		{
-			say("SERVER: wss:// (TLS) connections are not supported yet");
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			server += 6;
+			WSconnect = 1;
+			WSSconnect = 1;
+#else
+			say("SERVER: wss:// (WebSocket over TLS) requires a build with SSL support");
 			return;
+#endif
 		}
 /****************************************************************************/
 
@@ -2257,9 +2368,17 @@ servercmd(char *command, char *args, char *subargs)
 			else
 				port_num = -1;
 		}
-/**** WebSocket (IRCv3 ws://) support: default port 80 when none given ****/
+/**** WebSocket (IRCv3 ws://) support: IRCv3 default ports when none
+	 * given -- 80 for ws://, 443 for wss:// (TLS).
+	 **************************************************************/
 		if (WSconnect && !port_given)
+		{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			port_num = WSSconnect ? 443 : 80;
+#else
 			port_num = 80;
+#endif
+		}
 /****************************************************************************/
 
 		if (nick && *nick)

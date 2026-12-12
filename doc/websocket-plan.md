@@ -40,7 +40,7 @@ step" → first unchecked chunk.
 | Phase 2c — write path | **DONE** (2026-12-12) — `send_to_server()` wraps lines with `ws_send_line()` when `ws_mode`; NICK/USER/JOIN/QUIT round-trip verified |
 | Phase 2d — auto-reconnect | **DONE** (2026-12-12) — reconnect rebinds `ws_new()` + re-handshakes, verified with `tools/ws-reconnect-server.py` (simulated drop) and kill/restart test |
 | Phase 3 — config & UX (persistence, flag, help) | **DONE** (2026-12-12) — `enable_ws` per-server flag; `/server -WS`, `ws://`/`wss://` prefix (server cmd, `IRCSERVER`, command line); persisted across re-connects; `W` marker in server lists; `enable ws` trace; help text |
-| Phase 4 — `wss://` (TLS) | **NOT DONE** (`/server wss://` currently rejected with a message) |
+| Phase 4 — `wss://` (TLS) | **DONE** (2026-12-12) — TLS upgrade before the WS handshake via crypto-agnostic transport hooks (`ws_set_ssl()`); OpenSSL path verified end-to-end with `tools/wss-test.c` |
 | Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
 | Phase 6 — documentation | **NOT DONE** |
 
@@ -56,8 +56,8 @@ step" → first unchecked chunk.
 | Message size limit enforced (anti-DoS) | DONE | `WS_MAX_MESSAGE` = 4096 |
 | Non-minimal length encoding rejected (126/127 forms) | DONE | `ws_decode_frame()` |
 | Send close frame (1000) on disconnect | DONE (core) | `ws_close()` — wired into `HandleClosedConn()` |
-| Connection via `ws://` / `wss://` URIs, default ports 80/443 | PARTIAL | `ws://` parsed in `/server`, `IRCSERVER`/command-line server list (port 80 default, persisted via `enable_ws`); `wss://` accepted but TLS still rejected; port 443 default wired, TLS pending (Phase 4) |
-| `wss://` TLS path | **MISSING** | Phase 4 — reuse gnutls/openssl code in `login_to_server()` |
+| Connection via `ws://` / `wss://` URIs, default ports 80/443 | DONE | Both schemes parsed in `/server`, `IRCSERVER`/command-line server list; ports 80/443 defaults; persisted via `enable_ws`/`enable_ssl` |
+| `wss://` TLS path | DONE | Phase 4 — TLS upgrade in `login_to_server()` before `ws_client_handshake()`; `ws_set_ssl()` transport hooks; OpenSSL verified end-to-end (2026-12-12) |
 | Read path integration | DONE | Phase 2b — `ws_read_line()` in `do_server()` |
 | Write path integration (`send_to_server()`) | DONE | Phase 2c — `ws_send_line()` branch in `send_to_server()` |
 | Auto-reconnect with re-handshake | DONE | Phase 2d — verified end-to-end |
@@ -81,11 +81,22 @@ default `SHOW_END_OF_MSGS=0`). Full project builds clean (`sha-1.o`/
 `websocket.o` already in `source/Makefile.in` OBJECTS; gnu17 + `-Wno-error`
 flags).
 
+Verified working (2026-12-12, Phase 4): full clean rebuild; TLS harness
+(`tools/wss-test.c` against `tools/wss-test-server.py` — a self-signed-cert
+TLS listener that reuses the plain test server's framing via import) shows a
+TLS 1.3 session established **before** the HTTP upgrade, the WebSocket
+handshake completing inside it, all 8 behavioural checks passing
+(subprotocol negotiation, fragment reassembly, 200-byte 16-bit-length line,
+masking, ping→pong, close handshake) and a clean client exit. Plain `ws://`
+regression (`tools/ws-test*`) still passes. In-client, `/server wss://host`
+connects with the default port 443 and stores `enable_ssl`, so re-connects
+stay on TLS.
+
 ---
 
 ## Current next step
 
-**Phase 3 is DONE (2026-12-12).** Next up: **Phase 4 — `wss://` (TLS)** (TLS upgrade before the WS handshake, reusing the gnutls/openssl code paths). See the Phase 4 checklist below.
+**Phase 4 is DONE (2026-12-12).** Next up: **Phase 5 — testing & hardening** (extend the harnesses: 64-bit length frames, oversized-message rejection, close mid-message; plain TCP/SSL regression). See the Phase 5 checklist below.
 
 ---
 
@@ -181,18 +192,36 @@ flags).
       `W` marker, limitations).  Check: clean `make` (only pre-existing
       warnings); `wss://` still cleanly rejected.
 
-### Phase 4 — `wss://` (TLS)
-- [ ] In `connect_to_server_direct()` / `login_to_server()`: if `wss://` and
-      SSL enabled (`HAVE_SSL`/`HAVE_OPENSSL`), perform TLS upgrade (reuse the
-      gnutls / openssl code paths from `login_to_server()`) **before**
-      `ws_client_handshake()`; route all WS I/O through the SSL read/write
-      helpers (check how `SSL_dgets`/send variants are dispatched).
-- [ ] Default port 443 for `wss://` when none given.
-- [ ] Error if `wss://` requested but built without SSL (replace the current
-      "not supported yet" rejection with a real implementation + fallback
-      error).
-- [ ] Dependency: `libgnutls28-dev` + `./configure --with-ssl` (already in
-      configure.in). Test with a local TLS-terminating WS server or stunnel.
+### Phase 4 — `wss://` (TLS) (DONE 2026-12-12)
+- [x] TLS upgrade **before** `ws_client_handshake()`, reusing the gnutls /
+      openssl paths in `login_to_server()`. Done as: `WSSconnect` global
+      (set by `/server wss://` and `build_server_list()`, mirroring the
+      existing `SSLconnect` lifecycle and reset in `connect_to_server()`);
+      `login_to_server()` upgrades to TLS, then calls `ws_attach_ssl(server)`
+      which attaches crypto-agnostic read/write/pending adapters
+      (`ws_gnutls_*` / `ws_openssl_*`, guarded by
+      `#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)`) via the new
+      `ws_set_ssl()` hook; `websocket.c` routes every read/write (handshake
+      included) through the hooks and falls back to raw fd I/O when detached.
+      `pending_fn` is mandatory (not sugar): decrypted data can sit in TLS
+      buffers, invisible to `select()` on the fd — the read loop consults it
+      before the peek. Control frames use a blocking TLS write (no
+      `O_NONBLOCK` trick over TLS: a partial record cannot be resumed).
+- [x] Default port 443 for `wss://` when none given:
+      `port_num = WSSconnect ? 443 : 80;` in `/server`; `build_server_list()`
+      uses the same 80/443 defaults and stores `enable_ssl` on wss entries
+      (re-connects stay on TLS, like `enable_ws`).
+- [x] Fallback error without SSL: `/server wss://...` now says
+      "wss:// (WebSocket over TLS) requires a build with SSL support" when
+      built without `HAVE_SSL`/`HAVE_OPENSSL` (the old "not supported yet"
+      rejection is gone in SSL builds). Without SSL, `IRCSERVER`/command-line
+      wss entries degrade to plain WS on 443 (fails loudly against a real
+      wss endpoint).
+- [x] Dependency: OpenSSL 3.5.5 present; tested with a local TLS-terminating
+      WS server: `tools/wss-test-server.py` (self-signed cert generated on
+      the fly with the `openssl` CLI) + `tools/wss-test.c` — TLS 1.3, all 8
+      checks pass, clean exit. GnuTLS adapter written but untestable here
+      (OpenSSL-only build).
 
 ### Phase 5 — Testing & hardening
 - [ ] Re-run `tools/ws-test` + extend test server: 64-bit length frames,
@@ -203,7 +232,9 @@ flags).
 
 ### Phase 6 — Documentation
 - [ ] `doc/ScrollZ.doc`: ws/wss syntax, defaults, limitations (v1: direct
-      mode only; no ircio/ircflush/wserv process mode).
+      mode only; no ircio/ircflush/wserv process mode). (The `doc/ScrollZ.doc`
+      + `help/server` ws/wss syntax update was already done with Phase 4,
+      2026-12-12; ChangeLog/ScrollZ.addon still pending.)
 - [ ] Update `ScrollZ.addon` / ChangeLog if the project convention requires.
 
 ---
@@ -252,6 +283,14 @@ external WS↔TCP proxy (not native support).
   server for Phase 2d: simulates a server drop (CLOSE frame while staying
   reachable) and requires a second connection to re-handshake; exits 0 only
   on the full PASS sequence.
+- `tools/wss-test-server.py` (Phase 4) — TLS variant: generates a
+  self-signed 127.0.0.1 cert on the fly with the `openssl` CLI (cached in
+  /tmp), wraps the listener in TLS, and reuses the plain server's framing
+  code via `importlib` so the two cannot drift. Default port 9443.
+- `tools/wss-test.c` (Phase 4) — OpenSSL-only harness mirroring `ws-test.c`
+  plus `ws_set_ssl()`; build manually:
+  `gcc -std=gnu17 -Wall -Iinclude -DHAVE_CONFIG_H -o /tmp/wss-test
+  tools/wss-test.c source/websocket.c source/sha-1.c -lssl -lcrypto`.
 
 ### Estimation (original, pre-integration)
 

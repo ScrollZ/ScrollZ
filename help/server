@@ -16,8 +16,8 @@ Usage: SERVER <name of server>|<number in server_list> [<port>]]
   is established.
   If server name starts with ws:// a WebSocket connection is established
   (IRCv3 websocket extension, RFC 6455); wss:// selects WebSocket over
-  TLS once TLS support is available.  WebSocket connections use port 80
-  (or 443 for wss://) when no port is given.  The WebSocket setting is
+  TLS.  WebSocket connections use port 80 (or 443 for wss://) when no
+  port is given.  The WebSocket setting is
   remembered for the server, so later re-connects reuse it.
   Switches your primary server to the server specified at the
   specified port number.   If no port number is given, the default
