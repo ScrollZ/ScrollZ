@@ -778,5 +778,6 @@
   (see /help set, ssl_verify_certificate and ssl_ca_file).
 
   Limitations (current version):
-  - WebSocket connections always use direct mode (no ircio/ircflush
-    helper process).
+  - WebSocket connections always use direct mode; the ircio,
+    ircflush and wserv helper-process modes are not available for
+    WebSocket servers.

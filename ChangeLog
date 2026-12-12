@@ -10,6 +10,14 @@ Meaning of flags:
 
 ScrollZ
 
+    + WebSocket support for servers (IRCv3 websocket extension):
+      connect with ws:// or wss:// host prefixes (default ports 80
+      and 443), the -WS switch of /server, or ws:// entries in
+      IRCSERVER and on the command line; the setting is remembered
+      per server (marked with 'W' in the server list) and reused on
+      auto-reconnect; wss:// upgrades to TLS before the WebSocket
+      handshake (see doc/ScrollZ.doc section 8.4 and HELP SERVER)
+
     ! detection of non-blocking facility
     ! lots of off by one string concatenation calls
     ! compilation with modern compilers (previous commit missed bunch

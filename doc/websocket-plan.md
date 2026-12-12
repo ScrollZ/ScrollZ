@@ -42,7 +42,7 @@ step" → first unchecked chunk.
 | Phase 3 — config & UX (persistence, flag, help) | **DONE** (2026-12-12) — `enable_ws` per-server flag; `/server -WS`, `ws://`/`wss://` prefix (server cmd, `IRCSERVER`, command line); persisted across re-connects; `W` marker in server lists; `enable ws` trace; help text |
 | Phase 4 — `wss://` (TLS) | **DONE** (2026-12-12) — TLS upgrade before the WS handshake via crypto-agnostic transport hooks (`ws_set_ssl()`); OpenSSL path verified end-to-end with `tools/wss-test.c` |
 | Phase 5 — testing & hardening | **DONE** (2026-12-12: harness hardening scenarios + plain TCP/SSL in-client regression; optional real-network test deferred — no WS-capable ircd in the test environment) |
-| Phase 6 — documentation | **NOT DONE** |
+| Phase 6 — documentation | **DONE** (2026-12-12) — `doc/ScrollZ.doc` section 8.4 (ws/wss syntax, defaults, `W` marker, limitations: direct mode only, no ircio/ircflush/wserv) + `help/server` done with Phases 3/4; ChangeLog entry added |
 
 ### Compliance audit vs. the IRCv3 websocket spec
 
@@ -124,13 +124,13 @@ real-network item stays deferred (no WS-capable ircd installed).
 
 ## Current next step
 
-**Phase 5 is DONE (2026-12-12):** hardening scenarios (chunk 1) and the
-plain TCP/SSL regression (chunk 2); the optional real-network end-to-end
-(Erg/InspIRCd with WS listener, CAP/SASL) is deferred — no WS-capable
-ircd in the test environment. Next up: **Phase 6 — documentation**:
-finish the `doc/ScrollZ.doc` limitations note (v1: direct mode only; no
-ircio/ircflush/wserv process mode) and update `ScrollZ.addon`/ChangeLog.
-See the Phase 6 checklist below.
+**All phases DONE (2026-12-12).** Phase 6 finished: limitations note in
+`doc/ScrollZ.doc` completed (direct mode only; ircio/ircflush/wserv not
+available for WS servers) and ChangeLog entry added (`ScrollZ.addon` is a
+user-script directory, not a changelog — no update needed there).
+The optional real-network end-to-end (Erg/InspIRCd with WS listener,
+CAP/SASL) remains deferred — no WS-capable ircd in the test environment.
+The plan is complete; nothing left in the checklists.
 
 ---
 
@@ -272,12 +272,16 @@ See the Phase 6 checklist below.
       plain TCP port 9003 and OpenSSL TLS port 9445; see "Verified
       working" below.)
 
-### Phase 6 — Documentation
-- [ ] `doc/ScrollZ.doc`: ws/wss syntax, defaults, limitations (v1: direct
-      mode only; no ircio/ircflush/wserv process mode). (The `doc/ScrollZ.doc`
-      + `help/server` ws/wss syntax update was already done with Phase 4,
-      2026-12-12; ChangeLog/ScrollZ.addon still pending.)
-- [ ] Update `ScrollZ.addon` / ChangeLog if the project convention requires.
+### Phase 6 — Documentation (DONE 2026-12-12)
+- [x] `doc/ScrollZ.doc`: ws/wss syntax, defaults, limitations (v1: direct
+      mode only; no ircio/ircflush/wserv process mode). (Syntax/defaults/
+      `W` marker/limitations done with Phase 4, 2026-12-12; limitations
+      note completed 2026-12-12 to explicitly name ircio/ircflush/wserv.)
+- [x] Update `ScrollZ.addon` / ChangeLog if the project convention
+      requires. (ChangeLog updated 2026-12-12 with a `+` entry under the
+      unreleased `ScrollZ` section, matching the convention of prior
+      feature entries; `ScrollZ.addon` is a user-script directory per
+      `doc/ScrollZ.doc` §3.1, not a changelog — left untouched.)
 
 ---
 
