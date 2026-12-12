@@ -136,8 +136,12 @@ typedef	struct
 	 * ws: live WebSocket state; NULL unless a connection is active.
 	 * ws_mode is kept across disconnects so that reconnects re-establish
 	 * the WebSocket transport.
+	 * enable_ws: persistent "this is a WebSocket server" flag, set by
+	 * /server -WS, a ws:// host argument, or a ws:// server list entry,
+	 * so later re-connects reuse the WebSocket transport.
 	 **************************************************************/
 	int	ws_mode;
+	int	enable_ws;
 	struct WebSocket *ws;
 /****************************************************************************/
 }	Server;

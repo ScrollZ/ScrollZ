@@ -39,7 +39,7 @@ step" → first unchecked chunk.
 | Phase 2b — read path | **DONE** — `do_server()` read loop uses `ws_read_line()` when `ws_mode` (select() peek, 1s budget, same contract as `dgets()`); verified in-client + harness |
 | Phase 2c — write path | **DONE** (2026-12-12) — `send_to_server()` wraps lines with `ws_send_line()` when `ws_mode`; NICK/USER/JOIN/QUIT round-trip verified |
 | Phase 2d — auto-reconnect | **DONE** (2026-12-12) — reconnect rebinds `ws_new()` + re-handshakes, verified with `tools/ws-reconnect-server.py` (simulated drop) and kill/restart test |
-| Phase 3 — config & UX (persistence, flag, help) | **NOT DONE** |
+| Phase 3 — config & UX (persistence, flag, help) | **DONE** (2026-12-12) — `enable_ws` per-server flag; `/server -WS`, `ws://`/`wss://` prefix (server cmd, `IRCSERVER`, command line); persisted across re-connects; `W` marker in server lists; `enable ws` trace; help text |
 | Phase 4 — `wss://` (TLS) | **NOT DONE** (`/server wss://` currently rejected with a message) |
 | Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
 | Phase 6 — documentation | **NOT DONE** |
@@ -56,12 +56,12 @@ step" → first unchecked chunk.
 | Message size limit enforced (anti-DoS) | DONE | `WS_MAX_MESSAGE` = 4096 |
 | Non-minimal length encoding rejected (126/127 forms) | DONE | `ws_decode_frame()` |
 | Send close frame (1000) on disconnect | DONE (core) | `ws_close()` — wired into `HandleClosedConn()` |
-| Connection via `ws://` / `wss://` URIs, default ports 80/443 | PARTIAL | `ws://` parsed in `/server` (port 80 default); `wss://` rejected; port 443 pending (Phase 4) |
+| Connection via `ws://` / `wss://` URIs, default ports 80/443 | PARTIAL | `ws://` parsed in `/server`, `IRCSERVER`/command-line server list (port 80 default, persisted via `enable_ws`); `wss://` accepted but TLS still rejected; port 443 default wired, TLS pending (Phase 4) |
 | `wss://` TLS path | **MISSING** | Phase 4 — reuse gnutls/openssl code in `login_to_server()` |
 | Read path integration | DONE | Phase 2b — `ws_read_line()` in `do_server()` |
 | Write path integration (`send_to_server()`) | DONE | Phase 2c — `ws_send_line()` branch in `send_to_server()` |
 | Auto-reconnect with re-handshake | DONE | Phase 2d — verified end-to-end |
-| User-visible configuration (persistence, flag, help) | **MISSING** | Phase 3 |
+| User-visible configuration (persistence, flag, help) | DONE | Phase 3 — `-WS` flag, `ws://` prefix, `enable_ws` persistence, `W` marker, help |
 
 Verified working (2026-12-12, chunk 2c): `send_to_server()` write path —
 NICK/USER/JOIN/QUIT all round-trip against `tools/ws-test-server.py` as
@@ -85,7 +85,7 @@ flags).
 
 ## Current next step
 
-**Chunk 2d is DONE.** Next up: **Phase 3 — configuration & UX** (persist `ws://` in the server list, user-facing flag/setting, help text). See the Phase 3 checklist below.
+**Phase 3 is DONE (2026-12-12).** Next up: **Phase 4 — `wss://` (TLS)** (TLS upgrade before the WS handshake, reusing the gnutls/openssl code paths). See the Phase 4 checklist below.
 
 ---
 
@@ -157,12 +157,29 @@ flags).
       `close_server()` and in the rebind path of `connect_to_server_direct()`;
       consumed line slots nulled in `ws_read_line()`. Build clean.
 
-### Phase 3 — Configuration & UX
-- [ ] Formal URI parsing: `ws://host[:port]` persisted in the server list;
-      backward-compatible storage (`read_server_file()` — optional trailing
-      field or derived from name).
-- [ ] User-facing flag/setting following the `enable_ssl` pattern.
-- [ ] Help text: `doc/ScrollZ.doc` entry for ws/wss syntax.
+### Phase 3 — Configuration & UX (DONE 2026-12-12)
+- [x] Formal URI parsing: `ws://host[:port]` accepted in `/server`,
+      `build_server_list()` (`IRCSERVER` env var and command line) and
+      stored via the new persistent `enable_ws` field in `struct Server`
+      (`include/server.h`).  `ws://` defaults to port 80, `wss://` to 443
+      (TLS still rejected, Phase 4).  Backward-compatible storage is moot:
+      `read_server_file()` is dead code (`SERVERS_FILE` commented out in
+      `include/config.h`), so there is no on-disk server-list format to
+      migrate; `enable_ws` is in-memory only, mirroring `enable_ssl`.
+- [x] User-facing flag/setting following the `enable_ssl` pattern:
+      `/server -WS` (next to `-SSL`), `ws://`/`wss://` name prefix (next
+      to `!`), `enable_ws` set on a successful connect and re-applied in
+      `connect_to_server()` so `/server <name|number>`, `+`/`-` cycling
+      and `AUTO_RECONNECT` reuse the WebSocket transport; `W` marker in
+      `display_server_list()` and `ListServers()` next to the SSL `!`;
+      `enable ws` line in `TraceServerInfo()`.  No `/set` variable added
+      (`enable_ssl` has none either — both are per-server/per-connection
+      flags).
+- [x] Help text: `help/server` (`-WS` usage + flag, `ws://` note next to
+      the `!`/SSL paragraph) and `doc/ScrollZ.doc` (new section 8.4
+      "Connecting via WebSocket (IRCv3 ws://)": syntax, defaults,
+      `W` marker, limitations).  Check: clean `make` (only pre-existing
+      warnings); `wss://` still cleanly rejected.
 
 ### Phase 4 — `wss://` (TLS)
 - [ ] In `connect_to_server_direct()` / `login_to_server()`: if `wss://` and

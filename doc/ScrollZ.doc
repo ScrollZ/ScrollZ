@@ -49,6 +49,7 @@
   8.1.  How to enable DCCs if you are behind a firewall
   8.2.  How to connect via bouncer to multiple IRC networks
   8.3.  How to fix terminal size in screen
+  8.4.  Connecting via WebSocket (IRCv3 ws://)
 
 
   1.  Introduction
@@ -745,3 +746,30 @@
 
   The above works at least on Linux, for other platforms you might
   have to read the manual page for stty command.
+
+  8.4.  Connecting via WebSocket (IRCv3 ws://)
+
+  ScrollZ can connect to IRC servers that offer the IRCv3 websocket
+  extension (RFC 6455), e.g. through a WebSocket-to-IRC proxy.  A
+  WebSocket connection is set up like this:
+
+  1. Prefix the server name with ws://:
+     /server ws://irc.example.net
+     The connection uses the IRCv3 default port 80 when no port is
+     given; any port can be given with the usual :port syntax:
+     /server ws://irc.example.net:8080
+
+  2. Or use the -WS switch:
+     /server -WS irc.example.net
+     which is equivalent to the ws:// prefix.
+
+  The WebSocket setting is remembered for the server: /server with no
+  arguments marks WebSocket servers with a 'W' next to the '!' used
+  for SSL servers, and re-connects to a marked server reuse the
+  WebSocket transport.  WebSocket entries also work in the IRCSERVER
+  environment variable and on the command line (same ws:// syntax).
+
+  Limitations (current version):
+  - WebSocket connections always use direct mode (no ircio/ircflush
+    helper process).
+  - wss:// (WebSocket over TLS) is not supported yet.

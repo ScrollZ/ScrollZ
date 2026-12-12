@@ -3097,17 +3097,19 @@ void ListServers(char *command, char *args, char *subargs)
         else *tmpbuf = '\0';
         if (i != from_server) say("%c%-2d %s  %d%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                  server_list[i].enable_ssl ? '!' : ' ',
+                                  server_list[i].enable_ssl ? '!' :
+                                  (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                  ' ',
+                                  server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                   i, server_list[i].name, server_list[i].port,
                                   tmpbuf);
         else say("%c%-2d %c%s%c  %d%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                server_list[i].enable_ssl ? '!' : ' ',
+                server_list[i].enable_ssl ? '!' :
+                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                  ' ',
+                                  server_list[i].enable_ws ? 'W' : ' ',
 #endif
                 i, bold, server_list[i].name, bold, server_list[i].port,
                 tmpbuf);

@@ -656,6 +656,7 @@ add_to_server_list(char *server, int port, char *password, char *nick, char *gro
 		server_list[from_server].write = -1;
 /**** WebSocket (IRCv3 ws://) support ****/
 		server_list[from_server].ws_mode = 0;
+		server_list[from_server].enable_ws = 0;
 		server_list[from_server].ws = (WebSocket *) 0;
 /****************************************************************************/
 		server_list[from_server].pid = -1;
@@ -995,6 +996,14 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
  *
  * servername::password
  *
+ * A host may also carry a WebSocket URI scheme (IRCv3 ws://, RFC 6455):
+ *
+ * ws://servername[:port]
+ *
+ * which is stored as a regular entry flagged as a WebSocket server
+ * (enable_ws), using port 80 when no port is given.  wss:// works the
+ * same way with the default port 443 (TLS support comes later).
+ *
  * Note also that this routine mucks around with the server string passed to it,
  * so make sure this is ok .
  */
@@ -1017,16 +1026,40 @@ build_server_list(char *servers)
 			*rest++ = '\0';
 		while ((host = next_arg(servers, &servers)) != NULL)
 		{
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Accept an optional ws:// or wss:// URI scheme on the host,
+		 * remember the request, and fall back to the IRCv3 default
+		 * ports (80/443) when no port is given.
+		 **************************************************************/
+			int	is_ws = 0;
+			int	default_port = irc_port;
+
+			if (!strncasecmp(host, "ws://", 5))
+			{
+				host += 5;
+				is_ws = 1;
+				default_port = 80;
+			}
+			else if (!strncasecmp(host, "wss://", 6))
+			{
+				host += 6;
+				is_ws = 1;
+				default_port = 443;
+			}
+/****************************************************************************/
 			parse_server_info(&host, &port, &password, &nick, &group);
 			if (port && *port)
 			{
 				port_num = atoi(port);
 				if (!port_num)
-					port_num = irc_port;
+					port_num = default_port;
 			}
 			else
-				port_num = irc_port;
+				port_num = default_port;
 			add_to_server_list(host, port_num, password, nick, group, 0);
+/**** WebSocket (IRCv3 ws://) support: flag the stored entry ****/
+			if (is_ws && from_server >= 0 && from_server < number_of_servers)
+				server_list[from_server].enable_ws = 1;
 		}
 		servers = rest;
 	}
@@ -1337,6 +1370,9 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
             }
         }
 /****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+        int ws_requested;
+/****************************************************************************/
 	attempting_to_connect = 1;
 	/*
 	 * check if the server doesn't exist, or that we're not already
@@ -1405,7 +1441,14 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     server_list[server_index].nicklist = server_list[c_server].nicklist;
                 }
 /****************************************************************************/
-/**** WebSocket (IRCv3 ws://) support: WebSocket requires direct mode ****/
+/**** WebSocket (IRCv3 ws://) support ******************************
+	 * A stored WebSocket server is re-connected over WebSocket;
+	 * remember the request because connect_to_server_direct()
+	 * consumes WSconnect.  WebSocket requires direct mode.
+	 **************************************************************/
+		if (server_index != -1 && server_list[server_index].enable_ws)
+			WSconnect = 1;
+		ws_requested = WSconnect;
 		if (using_server_process && !WSconnect)
 			server_index = connect_to_server_process(server_name, port, nick, group);
 		else
@@ -1423,6 +1466,12 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 /****************************************************************************/
 			return -1;
 		}
+/**** WebSocket (IRCv3 ws://) support: persist the flag so later
+	 * re-connects (/server <name|number>, window switching,
+	 * AUTO_RECONNECT) reuse the WebSocket transport. ****/
+		if (ws_requested && from_server >= 0)
+			server_list[from_server].enable_ws = 1;
+/****************************************************************************/
 		if ((c_server != -1) && (c_server != from_server))
 		{
 #ifdef NON_BLOCKING_CONNECTS
@@ -1942,9 +1991,10 @@ display_server_list(void)
 				/*say("\t%d) %s %d%s", i,*/
 				say("\t%c%d) %s %d %s%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                        server_list[i].enable_ssl ? '!' : ' ',
+                                        server_list[i].enable_ssl ? '!' :
+                                        (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                        ' ',
+                                        server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                         i,
 /****************************************************************************/
@@ -1963,9 +2013,10 @@ display_server_list(void)
 					/*say("\t%d) %s %d (was %s)", i,*/
 					say("\t%c%d) %s %d %s(was %s)",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                                server_list[i].enable_ssl ? '!' : ' ',
+                                                server_list[i].enable_ssl ? '!' :
+                                                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                                ' ',
+                                                server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                                 i,
 /****************************************************************************/
@@ -1978,9 +2029,10 @@ display_server_list(void)
 					/*say("\t%d) %s %d (%s)", i,*/
 					say("\t%c%d) %s %d %s(%s) %s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                                server_list[i].enable_ssl ? '!' : ' ',
+                                                server_list[i].enable_ssl ? '!' :
+                                                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                                ' ',
+                                                server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                                 i,
 /****************************************************************************/
@@ -2140,6 +2192,8 @@ servercmd(char *command, char *args, char *subargs)
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                         else if (!strncmp(server, "SSL", len)) SSLconnect = 1;
 #endif
+/**** WebSocket (IRCv3 ws://) support ****/
+			else if (!strncmp(server, "WS", len)) WSconnect = 1;
 /****************************************************************************/
 			else
 			{
