@@ -41,7 +41,7 @@ step" → first unchecked chunk.
 | Phase 2d — auto-reconnect | **DONE** (2026-12-12) — reconnect rebinds `ws_new()` + re-handshakes, verified with `tools/ws-reconnect-server.py` (simulated drop) and kill/restart test |
 | Phase 3 — config & UX (persistence, flag, help) | **DONE** (2026-12-12) — `enable_ws` per-server flag; `/server -WS`, `ws://`/`wss://` prefix (server cmd, `IRCSERVER`, command line); persisted across re-connects; `W` marker in server lists; `enable ws` trace; help text |
 | Phase 4 — `wss://` (TLS) | **DONE** (2026-12-12) — TLS upgrade before the WS handshake via crypto-agnostic transport hooks (`ws_set_ssl()`); OpenSSL path verified end-to-end with `tools/wss-test.c` |
-| Phase 5 — testing & hardening | **IN PROGRESS** (2026-12-12: harness extended with hardening scenarios — 64-bit length frames, oversized-message rejection, close mid-message; real-network test and plain TCP/SSL regression pending) |
+| Phase 5 — testing & hardening | **DONE** (2026-12-12: harness hardening scenarios + plain TCP/SSL in-client regression; optional real-network test deferred — no WS-capable ircd in the test environment) |
 | Phase 6 — documentation | **NOT DONE** |
 
 ### Compliance audit vs. the IRCv3 websocket spec
@@ -103,15 +103,34 @@ without buffering (only 64 bytes ever sent), (3) fragmented message of
 (status 1000, verified server-side), clean EOF reported. Full project
 builds clean; plain-WS and TLS (`wss-test`) regressions still pass.
 
+Verified working (2026-12-12, Phase 5 chunk 2): plain TCP and SSL
+regression, run in-client (pty-driven `./source/scrollz -d -q -n -t`) against
+the new `tools/fake-irc-server.py` on committed HEAD (unrelated SSL WIP
+parked in `git stash` during the run):
+- **Plain TCP** (`/server 127.0.0.1 9003`): registration sent as raw
+  unframed LF-terminated lines (`NICK`/`USER`/`JOIN`/`QUIT` all seen
+  server-side — note ScrollZ terminates plain/SSL server lines with a bare
+  `\n`, as verified back in chunk 2c), welcome burst (001/002/376) and
+  JOIN echo rendered in-client, clean `/quit`. Server reports PASS.
+- **SSL / OpenSSL** (`/server !127.0.0.1 9445`, the classic `!` prefix;
+  `SSL_VERIFY_CERTIFICATE OFF` for the self-signed test cert): TLS handshake
+  via `login_to_server()`'s OpenSSL path ("SSL connect in progress ..."),
+  cert warning shown as expected, same NICK/USER/JOIN/QUIT + welcome inside
+  TLS, clean `/quit`. Server reports PASS.
+No WebSocket framing leaked into either classic path. The optional
+real-network item stays deferred (no WS-capable ircd installed).
+
 ---
 
 ## Current next step
 
-**Phase 5 chunk 1 is DONE (2026-12-12):** harness hardening scenarios
-(64-bit length frames, oversized-message rejection, close mid-message).
-Next up: the remaining Phase 5 items — optional real-network end-to-end
-(Erg/InspIRCd with WS listener, CAP/SASL) and the plain TCP/SSL regression
-run. See the Phase 5 checklist below.
+**Phase 5 is DONE (2026-12-12):** hardening scenarios (chunk 1) and the
+plain TCP/SSL regression (chunk 2); the optional real-network end-to-end
+(Erg/InspIRCd with WS listener, CAP/SASL) is deferred — no WS-capable
+ircd in the test environment. Next up: **Phase 6 — documentation**:
+finish the `doc/ScrollZ.doc` limitations note (v1: direct mode only; no
+ircio/ircflush/wserv process mode) and update `ScrollZ.addon`/ChangeLog.
+See the Phase 6 checklist below.
 
 ---
 
@@ -245,8 +264,13 @@ run. See the Phase 5 checklist below.
       the missing 127-form non-minimal check to `ws_decode_frame()` —
       all four scenarios PASS, see Compliance audit.)
 - [ ] Optional: real network (Erg/InspIRCd with WS listener) end-to-end with
-      CAP/SASL.
-- [ ] Regression: plain TCP and SSL connections still fine.
+      CAP/SASL. (Deferred 2026-12-12: no Erg/InspIRCd/inspircd or any
+      WS-capable ircd installed in the test environment and the item is
+      optional per this plan; revisit if one becomes available.)
+- [x] Regression: plain TCP and SSL connections still fine. (2026-12-12:
+      in-client pty-driven run against new `tools/fake-irc-server.py` —
+      plain TCP port 9003 and OpenSSL TLS port 9445; see "Verified
+      working" below.)
 
 ### Phase 6 — Documentation
 - [ ] `doc/ScrollZ.doc`: ws/wss syntax, defaults, limitations (v1: direct
@@ -313,6 +337,14 @@ external WS↔TCP proxy (not native support).
   plus `ws_set_ssl()`; build manually:
   `gcc -std=gnu17 -Wall -Iinclude -DHAVE_CONFIG_H -o /tmp/wss-test
   tools/wss-test.c source/websocket.c source/sha-1.c -lssl -lcrypto`.
+- `tools/fake-irc-server.py` (Phase 5) — minimal plain IRC server (no
+  WebSocket) for classic-path regression: waits for `NICK`/`USER` (accepts
+  LF- or CRLF-terminated lines — ScrollZ sends bare `\n`), sends a welcome
+  burst (001/002/376), echoes JOINs, expects a final `QUIT`, and exits 0
+  only if all four commands were seen raw/unframed. `--tls` wraps the
+  listener in TLS with a self-signed 127.0.0.1 cert (openssl CLI, cached in
+  /tmp) to exercise the classic `!host` SSL path. Default ports 9003 plain /
+  9445 TLS.
 
 ### Estimation (original, pre-integration)
 
