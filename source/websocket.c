@@ -584,6 +584,8 @@ static int ws_decode_frame(WebSocket *ws, int *opcode,
         for (i = 0; i < 8; i++)
             plen = (plen << 8) | ws->rxbuf[off + 2 + i];
         hlen = 10;
+        if (plen < 65536)
+            return -1;           /* non-minimal encoding */
     }
 
     if (*opcode >= 0x8 && plen > 125)

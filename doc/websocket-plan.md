@@ -41,7 +41,7 @@ step" → first unchecked chunk.
 | Phase 2d — auto-reconnect | **DONE** (2026-12-12) — reconnect rebinds `ws_new()` + re-handshakes, verified with `tools/ws-reconnect-server.py` (simulated drop) and kill/restart test |
 | Phase 3 — config & UX (persistence, flag, help) | **DONE** (2026-12-12) — `enable_ws` per-server flag; `/server -WS`, `ws://`/`wss://` prefix (server cmd, `IRCSERVER`, command line); persisted across re-connects; `W` marker in server lists; `enable ws` trace; help text |
 | Phase 4 — `wss://` (TLS) | **DONE** (2026-12-12) — TLS upgrade before the WS handshake via crypto-agnostic transport hooks (`ws_set_ssl()`); OpenSSL path verified end-to-end with `tools/wss-test.c` |
-| Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
+| Phase 5 — testing & hardening | **IN PROGRESS** (2026-12-12: harness extended with hardening scenarios — 64-bit length frames, oversized-message rejection, close mid-message; real-network test and plain TCP/SSL regression pending) |
 | Phase 6 — documentation | **NOT DONE** |
 
 ### Compliance audit vs. the IRCv3 websocket spec
@@ -54,7 +54,7 @@ step" → first unchecked chunk.
 | Client→server frames masked (RFC 6455 §5.1) | DONE | `ws_build_frame()` |
 | Handle server fragmentation (cont. frames), ping→pong, close | DONE | `ws_pump()` |
 | Message size limit enforced (anti-DoS) | DONE | `WS_MAX_MESSAGE` = 4096 |
-| Non-minimal length encoding rejected (126/127 forms) | DONE | `ws_decode_frame()` |
+| Non-minimal length encoding rejected (126/127 forms) | DONE (2026-12-12, Phase 5: 127-form minimal check added — previously only the 126 form was rejected; harness-verified) | `ws_decode_frame()` |
 | Send close frame (1000) on disconnect | DONE (core) | `ws_close()` — wired into `HandleClosedConn()` |
 | Connection via `ws://` / `wss://` URIs, default ports 80/443 | DONE | Both schemes parsed in `/server`, `IRCSERVER`/command-line server list; ports 80/443 defaults; persisted via `enable_ws`/`enable_ssl` |
 | `wss://` TLS path | DONE | Phase 4 — TLS upgrade in `login_to_server()` before `ws_client_handshake()`; `ws_set_ssl()` transport hooks; OpenSSL verified end-to-end (2026-12-12) |
@@ -92,11 +92,26 @@ regression (`tools/ws-test*`) still passes. In-client, `/server wss://host`
 connects with the default port 443 and stores `enable_ssl`, so re-connects
 stay on TLS.
 
+Verified working (2026-12-12, Phase 5 chunk 1): `tools/ws-test-server.py
+--hardening` + `tools/ws-test.c ... hardening` — after the basic scenario,
+four adversarial scenarios on fresh connections all PASS: (1) non-minimal
+64-bit length frame rejected (RFC 6455 §5.2; `ws_decode_frame()` minimal
+check added), (2) 64-bit frame declaring 4 GiB rejected from the header
+without buffering (only 64 bytes ever sent), (3) fragmented message of
+3×3000 bytes rejected when the accumulated size exceeds `WS_MAX_MESSAGE`,
+(4) CLOSE frame mid-message: partial message dropped, close echoed
+(status 1000, verified server-side), clean EOF reported. Full project
+builds clean; plain-WS and TLS (`wss-test`) regressions still pass.
+
 ---
 
 ## Current next step
 
-**Phase 4 is DONE (2026-12-12).** Next up: **Phase 5 — testing & hardening** (extend the harnesses: 64-bit length frames, oversized-message rejection, close mid-message; plain TCP/SSL regression). See the Phase 5 checklist below.
+**Phase 5 chunk 1 is DONE (2026-12-12):** harness hardening scenarios
+(64-bit length frames, oversized-message rejection, close mid-message).
+Next up: the remaining Phase 5 items — optional real-network end-to-end
+(Erg/InspIRCd with WS listener, CAP/SASL) and the plain TCP/SSL regression
+run. See the Phase 5 checklist below.
 
 ---
 
@@ -224,8 +239,11 @@ stay on TLS.
       (OpenSSL-only build).
 
 ### Phase 5 — Testing & hardening
-- [ ] Re-run `tools/ws-test` + extend test server: 64-bit length frames,
-      oversized-message rejection, close mid-message.
+- [x] Re-run `tools/ws-test` + extend test server: 64-bit length frames,
+      oversized-message rejection, close mid-message. (2026-12-12:
+      `ws-test-server.py --hardening` + `ws-test.c ... hardening`; added
+      the missing 127-form non-minimal check to `ws_decode_frame()` —
+      all four scenarios PASS, see Compliance audit.)
 - [ ] Optional: real network (Erg/InspIRCd with WS listener) end-to-end with
       CAP/SASL.
 - [ ] Regression: plain TCP and SSL connections still fine.
@@ -277,6 +295,10 @@ external WS↔TCP proxy (not native support).
 
 - `tools/ws-test-server.py` — Python 3 stdlib WS test server (handshake with
   accept verification, `binary.ircv3.net`, test IRC lines, ping/pong, close).
+  With `--hardening` (Phase 5), runs the basic scenario on connection #1 and
+  then four adversarial scenarios on fresh connections (non-minimal 64-bit
+  length frame, 4 GiB-declared 64-bit frame, oversized fragmented message,
+  CLOSE mid-message); exits non-zero if the client fails to react to any.
 - `tools/ws-test.c` — standalone C harness (build via `source/Makefile`
   target or manually) exercising framing edge cases.
 - `tools/ws-reconnect-server.py` — multi-connection Python 3 stdlib WS test

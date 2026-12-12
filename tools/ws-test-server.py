@@ -14,7 +14,21 @@ enough of RFC 6455 + the IRCv3 websocket spec to exercise the client:
   - Echoes every received line back to the client.
   - Handles PONG and CLOSE; exits when the client closes.
 
-Usage: ws-test-server.py [port]     (default 9001, binds 127.0.0.1)
+With --hardening (Phase 5 of doc/websocket-plan.md), the basic
+scenario runs on connection #1, then four adversarial scenarios run
+on fresh connections:
+  1. non-minimal 64-bit length frame  -> client must reject (RFC 6455 5.2)
+  2. 64-bit frame declaring 4 GiB but sending only 64 bytes
+                                        -> client must reject from the
+                                           header, without buffering
+  3. fragmented message exceeding WS_MAX_MESSAGE
+                                        -> client must reject
+  4. CLOSE frame mid-message           -> client must drop the partial
+                                           message, echo the close and
+                                           report a clean EOF
+
+Usage: ws-test-server.py [port] [--hardening]
+                          (default 9001, binds 127.0.0.1)
 """
 
 import base64
@@ -104,6 +118,42 @@ def encode_frame(opcode, payload, fin=True):
     return struct.pack("!BBQ", b0, 127, n) + payload
 
 
+def encode_frame_64(opcode, payload, fin=True, declared_len=None):
+    """Frame that always uses the 8-byte (64-bit) length form, even for
+    small payloads (non-minimal encoding on purpose, for hardening
+    tests).  declared_len overrides the announced length, which lets a
+    test lie about the payload size."""
+    b0 = (0x80 if fin else 0x00) | opcode
+    n = len(payload) if declared_len is None else declared_len
+    return struct.pack("!BBQ", b0, 127, n) + payload
+
+
+HARDEN_TIMEOUT = 10  # seconds the server waits for client reaction
+
+
+def wait_client_gone(conn, timeout=HARDEN_TIMEOUT):
+    """Read from conn until the client closes (EOF) or sends a CLOSE
+    frame.  Returns 'eof', 'close' or 'timeout'."""
+    conn.settimeout(timeout)
+    reader = FrameReader()
+    try:
+        while True:
+            chunk = conn.recv(65536)
+            if not chunk:
+                return "eof"
+            reader.feed(chunk)
+            while True:
+                frame = reader.next_frame()
+                if frame is None:
+                    break
+                if frame[0] == OP_CLOSE:
+                    return "close"
+    except socket.timeout:
+        return "timeout"
+    except OSError:
+        return "eof"
+
+
 class FrameReader:
     """Incremental frame decoder over possibly-coalesced TCP data."""
 
@@ -147,16 +197,7 @@ class FrameReader:
         return opcode, payload, fin
 
 
-def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 9001
-    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    srv.bind(("127.0.0.1", port))
-    srv.listen(1)
-    print("server: listening on 127.0.0.1:%d" % port, flush=True)
-    conn, addr = srv.accept()
-    print("server: connection from %s" % (addr,), flush=True)
-
+def basic_session(conn):
     use_binary, leftover = do_handshake(conn)
     data_op = OP_BIN if use_binary else OP_TEXT
 
@@ -198,7 +239,6 @@ def main():
                       ("OK" if pong_seen else "MISSING",
                        "OK" if reader.masked_seen else "MISSING",
                        echo_count), flush=True)
-                srv.close()
                 return 0 if (pong_seen and reader.masked_seen) else 1
             if opcode == OP_PING:
                 conn.sendall(encode_frame(OP_PONG, payload))
@@ -238,11 +278,122 @@ def main():
             return 1
 
     conn.close()
-    srv.close()
     print("server: PONG %s, masked %s, echoed %d lines" %
           ("OK" if pong_seen else "MISSING",
            "OK" if reader.masked_seen else "MISSING", echo_count), flush=True)
     return 0 if (pong_seen and reader.masked_seen) else 1
+
+
+# ---- Phase 5 hardening scenarios ------------------------------------
+# Each runs on a fresh connection that already completed the handshake.
+# The client must reject/terminate; 'eof' or 'close' means it reacted,
+# 'timeout' means it hung or buffered (FAIL).
+
+def scenario_nonminimal64(conn, data_op):
+    """RFC 6455 5.2: a frame whose length could have been encoded more
+    compactly is a non-minimal encoding and must fail the connection."""
+    conn.sendall(encode_frame_64(data_op, b"Y" * 300))
+    r = wait_client_gone(conn)
+    print("server: scenario non-minimal 64-bit length: client %s" % r,
+          flush=True)
+    return r in ("eof", "close")
+
+
+def scenario_oversized64(conn, data_op):
+    """64-bit length form declaring 4 GiB, but only 64 bytes are ever
+    sent: the client must reject from the frame header (DoS limit) and
+    must not wait for the rest of the payload."""
+    conn.sendall(encode_frame_64(data_op, b"Z" * 64,
+                                 declared_len=4 * 1024 * 1024 * 1024))
+    r = wait_client_gone(conn)
+    print("server: scenario oversized 64-bit length (4 GiB declared): "
+          "client %s" % r, flush=True)
+    return r in ("eof", "close")
+
+
+def scenario_oversized_frag(conn, data_op):
+    """Fragmented message of 3 x 3000 bytes (9000 > WS_MAX_MESSAGE):
+    the accumulated size limit must fire mid-message."""
+    part = b"F" * 3000
+    conn.sendall(encode_frame(data_op, part, fin=False))
+    conn.sendall(encode_frame(OP_CONT, part, fin=False))
+    conn.sendall(encode_frame(OP_CONT, part, fin=True))
+    r = wait_client_gone(conn)
+    print("server: scenario oversized fragmented message (9000 bytes): "
+          "client %s" % r, flush=True)
+    return r in ("eof", "close")
+
+
+def scenario_close_midmessage(conn, data_op):
+    """A CLOSE frame arriving in the middle of a fragmented message:
+    the partial message must be dropped, the close echoed and the read
+    path must report a clean EOF (which the client shows as 'close')."""
+    conn.sendall(encode_frame(data_op, b":test.server PRIVMSG wstest :par",
+                              fin=False))
+    conn.sendall(encode_frame(OP_CLOSE, b"\x03\xe8"))
+    r = wait_client_gone(conn)
+    print("server: scenario close mid-message: client %s" % r, flush=True)
+    return r == "close"
+
+
+HARDENING_SCENARIOS = [
+    ("non-minimal 64-bit length frame", scenario_nonminimal64),
+    ("oversized 64-bit length frame", scenario_oversized64),
+    ("oversized fragmented message", scenario_oversized_frag),
+    ("close mid-message", scenario_close_midmessage),
+]
+
+
+def main():
+    hardening = "--hardening" in sys.argv[1:]
+    positional = [a for a in sys.argv[1:] if not a.startswith("-")]
+    port = int(positional[0]) if positional else 9001
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    srv.bind(("127.0.0.1", port))
+    srv.listen(1)
+    print("server: listening on 127.0.0.1:%d%s" %
+          (port, " (hardening)" if hardening else ""), flush=True)
+
+    rc = 0
+    # connection #1: basic scenario (regression, also the client's
+    # normal-traffic check when --hardening is given)
+    conn, addr = srv.accept()
+    print("server: connection from %s" % (addr,), flush=True)
+    try:
+        rc = basic_session(conn)
+    except (ConnectionError, ValueError) as e:
+        print("server: ERROR %s" % e, flush=True)
+        rc = 1
+    finally:
+        try:
+            conn.close()
+        except OSError:
+            pass
+
+    if hardening:
+        for name, fn in HARDENING_SCENARIOS:
+            conn, addr = srv.accept()
+            print("server: hardening connection from %s (%s)" %
+                  (addr, name), flush=True)
+            try:
+                use_binary, leftover = do_handshake(conn)
+                ok = fn(conn, OP_BIN if use_binary else OP_TEXT)
+                print("server: %s: %s" % (name, "PASS" if ok else "FAIL"),
+                      flush=True)
+                if not ok:
+                    rc = 1
+            except (ConnectionError, ValueError) as e:
+                print("server: ERROR in %s: %s" % (name, e), flush=True)
+                rc = 1
+            finally:
+                try:
+                    conn.close()
+                except OSError:
+                    pass
+
+    srv.close()
+    return rc
 
 
 if __name__ == "__main__":

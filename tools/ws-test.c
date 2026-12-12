@@ -12,6 +12,15 @@
  *       tools/ws-test.c source/websocket.c source/sha-1.c
  * Run:
  *   /tmp/ws-test 127.0.0.1 9001
+ *
+ * With the "hardening" flag (against ws-test-server.py --hardening),
+ * four adversarial scenarios run after the basic one:
+ *   1. non-minimal 64-bit length frame   -> must be rejected
+ *   2. 64-bit frame declaring 4 GiB      -> must be rejected from the
+ *                                          header, without buffering
+ *   3. fragmented message > WS_MAX_MESSAGE -> must be rejected
+ *   4. CLOSE frame mid-message           -> partial message dropped,
+ *                                          close echoed, clean EOF
  */
 
 #include <stdio.h>
@@ -105,10 +114,57 @@ static int tcp_connect(const char *host, int port)
     return fd;
 }
 
+/* One Phase 5 hardening scenario on a fresh connection: the server
+   performs the handshake and then throws its adversarial frames at
+   us; we check how ws_read_line() reacted. */
+static void hardening_case(const char *host, int port, int scenario)
+{
+    char buf[WS_MAX_MESSAGE + 1];
+    WebSocket *ws;
+    ssize_t r;
+    int fd;
+
+    fd = tcp_connect(host, port);
+    if (fd < 0) {
+        fprintf(stderr, "ws-test: scenario %d: cannot connect\n", scenario);
+        failures++;
+        return;
+    }
+    ws = ws_new(fd);
+    if (ws_client_handshake(ws, host, port)) {
+        fprintf(stderr, "ws-test: scenario %d: handshake failed\n", scenario);
+        ws_free(ws);
+        failures++;
+        return;
+    }
+    /* The adversarial frames are already in flight; one read call
+       must surface the reaction (error, or clean EOF for close). */
+    r = ws_read_line(ws, buf, sizeof(buf));
+    switch (scenario) {
+    case 1: /* non-minimal 64-bit length frame */
+        check(r == -1, "non-minimal 64-bit length frame rejected");
+        break;
+    case 2: /* 64-bit length declaring 4 GiB, payload truncated */
+        check(r == -1, "oversized 64-bit length frame rejected "
+              "(without waiting for the payload)");
+        break;
+    case 3: /* fragmented message exceeding WS_MAX_MESSAGE */
+        check(r == -1, "oversized fragmented message rejected");
+        break;
+    case 4: /* CLOSE frame mid-message */
+        check(r == 0, "close mid-message: partial dropped, clean EOF "
+              "(server checks the close echo)");
+        break;
+    }
+    ws_close_fd(ws);
+    ws_free(ws);
+}
+
 int main(int argc, char **argv)
 {
     const char *host = (argc > 1) ? argv[1] : "127.0.0.1";
     int port = (argc > 2) ? atoi(argv[2]) : 9001;
+    int hardening = (argc > 3 && strcmp(argv[3], "hardening") == 0);
     char longline[LONG_LEN + 1];
     char expected_echo[LONG_LEN + 8];
     char buf[WS_MAX_MESSAGE + 1];
@@ -117,7 +173,7 @@ int main(int argc, char **argv)
     int n;
     int got_reassembled = 0, got_long_echo = 0;
 
-    alarm(20); /* safety net: never hang forever */
+    alarm(hardening ? 90 : 20); /* safety net: never hang forever */
 
     fd = tcp_connect(host, port);
     if (fd < 0) {
@@ -173,6 +229,13 @@ int main(int argc, char **argv)
 
     ws_close_fd(ws);
     ws_free(ws);
+
+    if (hardening) {
+        int s;
+
+        for (s = 1; s <= 4; s++)
+            hardening_case(host, port, s);
+    }
 
     printf(failures ? "ws-test: FAIL (%d)\n" : "ws-test: PASS\n", failures);
     return failures ? 1 : 0;
