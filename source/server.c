@@ -46,6 +46,11 @@
 int	connect_to_unix _((int, char *));
 #endif /* HAVE_SYS_UN_H */
 
+/**** Chunk 7b: inet_pton()/address helpers for certificate name
+	 * matching (peer_cert_matches_name()). ****/
+#include <arpa/inet.h>
+#include <netinet/in.h>
+
 #include "server.h"
 #include "screen.h"
 #include "ircaux.h"
@@ -1626,19 +1631,30 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
         }
         if (!gnutls_x509_crt_check_hostname(cert, servername)) {
             char tmpbuf[mybufsize];
-            char cn[mybufsize];
-            size_t cnsize = sizeof(cn);
-            char *cnstr = "";
+            char dn[mybufsize];
+            size_t dnsize = sizeof(dn);
+            char *cnstr = NULL;
 
-            if (gnutls_x509_crt_get_issuer_dn(cert, cn, &cnsize) == 0) {
-                /* extract common name for printing */
-                cnstr = strstr(cn, "CN=");
-                if (cnstr) { cnstr++; cnstr++; cnstr++; }
+            /* Chunk 7b: report the SUBJECT DN (was: the issuer DN, which
+             * is normally the CA and can never match the server name).
+             * The CN is display aid only; matching itself is done by
+             * gnutls_x509_crt_check_hostname(), which is SAN-aware. */
+            if (gnutls_x509_crt_get_dn(cert, dn, &dnsize) == 0) {
+                cnstr = strstr(dn, "CN=");
+                if (cnstr) {
+                    cnstr += 3;
+                    /* cut at the next RDN separator */
+                    {
+                        char *comma = strchr(cnstr, ',');
+                        if (comma)
+                            *comma = '\0';
+                    }
+                }
             }
-            if (*cnstr)
+            if (cnstr && *cnstr)
                 snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cnstr);
             else
-                strncpy(tmpbuf, "common name does not match", sizeof(tmpbuf));
+                strncpy(tmpbuf, "certificate name does not match", sizeof(tmpbuf));
 
             err = 1;
             SZCERTCHK(err, err, tmpbuf);
@@ -1664,6 +1680,47 @@ done:
             if (errorstr && *errorstr) malloc_strcat(errorstr, ", "); \
             malloc_strcat(errorstr, string); \
         }
+/* RFC 6125-style peer certificate name matching (Chunk 7b).
+ *
+ * IP literals are matched against the certificate's iPAddress SAN
+ * entries (X509_check_ip()); hostnames are matched against the
+ * dNSName SAN entries with X509_check_host(), which falls back to the
+ * subject CN only when the certificate carries no dNSName SANs.  The
+ * NO_PARTIAL_WILDCARDS flag keeps wildcard matching RFC 6125-strict:
+ * "*.example.com" matches "foo.example.com" but neither "example.com"
+ * itself nor "foo.bar.example.com".
+ *
+ * wild_match() must never be used here: it is ScrollZ's pattern and
+ * regex matcher, so a certificate CN of "*" would match every server
+ * and metacharacters in a peer-controlled CN would steer the match
+ * (security audit item S2).  Returns 0 (fail closed) for a missing
+ * certificate, a missing name, or any name the certificate does not
+ * cover.
+ */
+static int
+peer_cert_matches_name(X509 *cert, const char *name)
+{
+    struct in_addr v4;
+    struct in6_addr v6;
+
+#if defined(X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS)
+    const int flags = X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS;
+#else
+    const int flags = 0;
+#endif
+
+    if (!cert || !name || !*name)
+        return 0;
+
+    if (inet_pton(AF_INET, name, &v4) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v4,
+                             sizeof(v4), 0) == 1;
+    if (inet_pton(AF_INET6, name, &v6) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v6,
+                             sizeof(v6), 0) == 1;
+    return X509_check_host(cert, name, strlen(name), flags, NULL) == 1;
+}
+
 int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char **errorstr)
 {
     SZCERTCHK(certstatus, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY, "certificate's issuer is not known")
@@ -1672,18 +1729,27 @@ int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char 
     SZCERTCHK(certstatus, X509_V_ERR_CERT_NOT_YET_VALID, "certificate is not yet active")
     SZCERTCHK(certstatus, X509_V_ERR_CERT_HAS_EXPIRED, "certificate has expired")
 
-    if (cert) {
-        char cn[mybufsize];
-        X509_NAME *xname = X509_get_subject_name(cert);
+    if (cert && !peer_cert_matches_name(cert, servername)) {
+        char tmpbuf[mybufsize];
+        char cn[256];
+        X509_NAME *xname;
 
-        X509_NAME_get_text_by_NID(xname, NID_commonName, cn, sizeof(cn));
-        if (!wild_match(cn, servername)) {
-            char tmpbuf[mybufsize];
-
-            snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cn);
-            SZCERTCHK(1, 1, tmpbuf);
-            return(1);
+        cn[0] = '\0';
+        xname = X509_get_subject_name(cert);
+        /* Display aid only - never use the CN for matching (see
+         * peer_cert_matches_name() above).  Guard the extraction
+         * against failure and truncation. */
+        if (xname &&
+            X509_NAME_get_text_by_NID(xname, NID_commonName,
+                                      cn, sizeof(cn)) > 0) {
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "common name %s does not match", cn);
+        } else {
+            strncpy(tmpbuf, "certificate name does not match",
+                    sizeof(tmpbuf));
         }
+        SZCERTCHK(1, 1, tmpbuf);
+        return(1);
     }
 
     if (certstatus != X509_V_OK)
