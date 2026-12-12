@@ -67,7 +67,6 @@
 #include "window.h"
 #include "output.h"
 #include "newio.h"
-#include "crypt.h"
 
 /**************************** PATCHED by Flier ******************************/
 /*static	void	dcc_chat _((char *));*/
@@ -2646,14 +2645,8 @@ dcc_message_transmit(char *user, char *text, int type, int flag)
 {
 	DCC_list	*Client;
 	char	tmp[BIG_BUFFER_SIZE+1];
-#ifndef LITE
- 	char	nickbuf[128];
-#endif
 	char	thing = '\0';
 	char	*host = (char *) 0;
-#ifndef LITE
- 	crypt_key	*key;
-#endif
  	char	*line;
 	int	lastlog_level;
 	int	list = 0;
@@ -2715,19 +2708,7 @@ dcc_message_transmit(char *user, char *text, int type, int flag)
             iscrypted=EncryptMessage(tmp,tmpbuf);
         }
 /****************************************************************************/
-	if (type == DCC_CHAT) {
-#ifndef LITE
-		nickbuf[0] = '=';
-		strmcpy(nickbuf+1, user, sizeof(nickbuf) - 2);
-
-		if ((key = is_crypted(nickbuf)) == 0 || (line = crypt_msg(tmp, key, 1)) == 0)
-			line = tmp;
-#else
-                line=tmp;
-#endif
-	}
-	else
-		line = tmp;
+	line = tmp;
 #ifdef HAVE_WRITEV
 	{
 		struct iovec iov[2];

@@ -87,7 +87,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"

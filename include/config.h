@@ -142,8 +142,6 @@
 #define DEFAULT_COLORIZE_WARP     0
 /****************************************************************************/
 #define DEFAULT_EIGHT_BIT_CHARACTERS 1
-#define DEFAULT_ENCRYPT_PROGRAM NULL
-#define DEFAULT_DECRYPT_PROGRAM NULL
 #define DEFAULT_EXEC_PROTECTION 1
 #define DEFAULT_FLOOD_AFTER 6
 #define DEFAULT_FLOOD_RATE 6

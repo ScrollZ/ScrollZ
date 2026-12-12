@@ -62,7 +62,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -969,8 +968,6 @@ int HandletabNextDCCSend(int argc, char argv[3][32], char *completing, char *new
         (argc >= 1 && IsCmdLine(argv[0], "loa", 3)) ||
 	(argc == 2 && IsCmdLine(argv[0], "set", 3) &&
          !my_stricmp(argv[1], "away_file") ||
-         !my_stricmp(argv[1], "decrypt_program") ||
-         !my_stricmp(argv[1], "encrypt_program") ||
          !my_stricmp(argv[1], "help_path") ||
          !my_stricmp(argv[1], "history_file") ||
          !my_stricmp(argv[1], "load_path") ||
