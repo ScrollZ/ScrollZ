@@ -2820,7 +2820,18 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
 		if (do_hook(RAW_SEND_LIST, "%s", lbuf))
 		{
-/**************************** Patched by Flier ******************************/
+/**** WebSocket (IRCv3 ws://) support ******************************
+			 * Wrap the formatted line (minus the trailing newline,
+			 * which ws_send_line() strips defensively) as a single
+			 * masked frame; the core does a blocking write-all,
+			 * so partial writes are not a concern here.
+			 ********************************************************/
+			if (server_list[server].ws_mode && server_list[server].ws)
+			{
+				ws_send_line(server_list[server].ws, lbuf);
+			}
+			else
+/**** Patched by Flier ******************************/
 #if defined(HAVE_SSL)
                         if (server_list[server].enable_ssl &&
                             server_list[server].session) {

@@ -37,19 +37,12 @@ step" → first unchecked chunk.
 | Phase 1 — WS core + SHA-1 | **DONE**, spec-compliant, verified with standalone harness |
 | Phase 2a — `Server` struct, connect, handshake, close | **DONE** (handshake wired in `login_to_server()`, not `connect_to_server_direct()`; works equivalently) |
 | Phase 2b — read path | **DONE** — `do_server()` read loop uses `ws_read_line()` when `ws_mode` (select() peek, 1s budget, same contract as `dgets()`); verified in-client + harness |
-| Phase 2c — write path | **PARTIAL** — `ws_send_line()` only used for the QUIT in `HandleClosedConn()`; `send_to_server()` still does raw `send()`/SSL writes |
+| Phase 2c — write path | **DONE** (2026-12-12) — `send_to_server()` wraps lines with `ws_send_line()` when `ws_mode`; NICK/USER/JOIN/QUIT round-trip verified |
 | Phase 2d — auto-reconnect | Implemented by design (reconnect rebinds `ws_new()` + re-handshakes) — **needs verification** after 2b/2c |
 | Phase 3 — config & UX (persistence, flag, help) | **NOT DONE** |
 | Phase 4 — `wss://` (TLS) | **NOT DONE** (`/server wss://` currently rejected with a message) |
 | Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
 | Phase 6 — documentation | **NOT DONE** |
-
-**Known gap (until 2c):** the read path is integrated (server→client frames
-are decoded into IRC lines), but the write path still emits raw IRC bytes
-instead of masked frames — the peer rejects them as invalid frames
-(e.g. the test server logs `unknown opcode`), so NICK/USER/JOIN never reach
-the server. Incoming traffic (MOTD etc.) works end-to-end. Phase 2c is what
-makes the connection fully usable.
 
 ### Compliance audit vs. the IRCv3 websocket spec
 
@@ -66,9 +59,16 @@ makes the connection fully usable.
 | Connection via `ws://` / `wss://` URIs, default ports 80/443 | PARTIAL | `ws://` parsed in `/server` (port 80 default); `wss://` rejected; port 443 pending (Phase 4) |
 | `wss://` TLS path | **MISSING** | Phase 4 — reuse gnutls/openssl code in `login_to_server()` |
 | Read path integration | DONE | Phase 2b — `ws_read_line()` in `do_server()` |
-| Write path integration (`send_to_server()`) | **MISSING** | Phase 2c |
+| Write path integration (`send_to_server()`) | DONE | Phase 2c — `ws_send_line()` branch in `send_to_server()` |
 | Auto-reconnect with re-handshake | unverified | Phase 2d |
 | User-visible configuration (persistence, flag, help) | **MISSING** | Phase 3 |
+
+Verified working (2026-12-12, chunk 2c): `send_to_server()` write path —
+NICK/USER/JOIN/QUIT all round-trip against `tools/ws-test-server.py` as
+masked frames (server logs each received line, echoes it back; MOTD and
+JOIN render in-client), WS ping→pong OK, clean close (status 1000).
+Plain-TCP regression (fake server, port 9003): raw `NICK`/`USER` with
+trailing `\n` still sent unframed.
 
 Verified working (2026-12-12): standalone harness (`tools/ws-test.c` +
 `tools/ws-test-server.py`) PASS: handshake, subprotocol negotiation,
@@ -85,7 +85,7 @@ flags).
 
 ## Current next step
 
-**Chunk 2c — write path** (`send_to_server()` → `ws_send_line()`). See below.
+**Chunk 2d — auto-reconnect verification**. See below.
 
 ---
 
@@ -114,13 +114,21 @@ flags).
       Harness `tools/ws-test.c` PASS (ping→pong, masking, fragmentation,
       16-bit lengths, clean close).
 
-#### Chunk 2c — Write path (NEXT)
-- [ ] `source/server.c` `send_to_server()` (~l.2777, and SSL variants): if
-      `ws_mode`, wrap the formatted line with `ws_send_line()` instead of
-      `send()`/`gnutls_record_send()`/`SSL_write()`; handle partial writes
-      (core already does blocking write-all).
-- [ ] Check: NICK/USER/JOIN/PING all round-trip against the test server;
-      plain TCP connections unaffected. **Then update this file + commit.**
+#### Chunk 2c — Write path (DONE 2026-12-12)
+- [x] `source/server.c` `send_to_server()` (~l.2880): added a `ws_mode`
+      branch inside the `do_hook(RAW_SEND_LIST, ...)` block that calls
+      `ws_send_line(server_list[server].ws, lbuf)` instead of the
+      `send()`/`gnutls_record_send()`/`SSL_write()` chain; the SSL branches
+      are kept as the `else` path (wss:// is Phase 4). The trailing `\n`
+      appended by `strmcat()` is stripped by `ws_send_line()`; partial
+      writes are handled by the core's blocking `ws_write_all()`. The QUIT
+      in `HandleClosedConn()` was already WS-aware.
+- [x] Check: build clean (only pre-existing warnings); pty-driven client
+      (`-d -q -n -t` + `/server ws://127.0.0.1:900x`) against
+      `tools/ws-test-server.py`: NICK/USER/JOIN/QUIT all received as masked
+      frames and echoed back (MOTD + JOIN rendered in-client), WS ping→pong
+      OK, close frame status 1000. Plain-TCP regression (fake server,
+      port 9003): raw `NICK`/`USER` + `\n` still sent unframed.
 
 #### Chunk 2d — Auto-reconnect verification
 - [ ] `AUTO_RECONNECT` path (~l.453-484) + `get_connected()`: confirm that
