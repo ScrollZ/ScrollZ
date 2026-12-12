@@ -320,7 +320,7 @@ static void idlemcommand(char *line)
 static void autogetmcommand(char *line)
 {
     OnOffCommand("AUTOGET",line,NULL);
-    update_all_status();
+    update_all_status(0);
 }
 
 /***********************************************************************
@@ -329,7 +329,7 @@ static void autogetmcommand(char *line)
 static void securemcommand(char *line)
 {
     OnOffCommand("SECURE",line,NULL);
-    update_all_status();
+    update_all_status(0);
 }
 
 #ifdef EXTRA_STUFF
@@ -407,7 +407,7 @@ static void statusmcommand(char *line)
     OnOffCommand("STATUS",line,NULL);
     DCCDone=0;
     new_free(&CurrentDCC);
-    update_all_status();
+    update_all_status(0);
 }
 
 /***********************************************************************
@@ -805,7 +805,7 @@ static void doffer2mcommand(char *blah, char *line)
                     new_free(&tmp1);
 /****** Coded by Zakath ******/
                     CdccPackNum--;
-                    update_all_status();
+                    update_all_status(0);
 /*****************************/
                 }
                 else say("DOH ERROR !");
@@ -1543,7 +1543,7 @@ static void AddToOfferList(char *speed, char *desc)
 #endif
 /****** Coded by Zakath ******/
     CdccPackNum++;
-    update_all_status();
+    update_all_status(0);
 /*****************************/
 }
 

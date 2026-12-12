@@ -354,7 +354,9 @@ extern	struct	in_addr	local_ip_address;
  * XXX some of these should move to a new notice.h
  */
  	int	irc_io _((char *, void (*)(u_int, char*), int, int));
- 	void	set_irchost _((void));
+/**************************** PATCHED by Flier ******************************/
+        void    set_irchost _((char *));
+/****************************************************************************/
 	int	wild_match _((char *, char *));
 /**************************** PATCHED by Flier ******************************/
         /*RETSIGTYPE	irc_exit _((void));*/

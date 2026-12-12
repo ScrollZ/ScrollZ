@@ -1927,7 +1927,7 @@ main(int argc, char *argv[], char *envp[])
  * set_irchost: This sets the source host for subsequent connections.
  */
 void
-set_irchost (void)
+set_irchost (char *unused)
 {
 	char *irchost;
 

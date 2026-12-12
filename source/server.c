@@ -1039,7 +1039,7 @@ connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 				&address_len);
 #endif
 	}
-	update_all_status();
+	update_all_status(0);
 	add_to_server_list(server_name, port, (char *) 0, nick, group, 1);
 	if (port)
 	{
@@ -1172,7 +1172,7 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 			return (-1);
 		}
 	}
-	update_all_status();
+	update_all_status(0);
 	add_to_server_list(server_name, port, (char *) 0, nick, group, 1);
 	server_list[from_server].read = read_des[0];
 	server_list[from_server].write = write_des[1];
@@ -1400,7 +1400,7 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 		if ((c_server != -1) && (c_server != from_server))
 			close_server(c_server, empty_string);
 	}
-	update_all_status();
+	update_all_status(0);
  	restore_message_from();
 	return 0;
 }
@@ -1484,11 +1484,7 @@ done:
             if (errorstr && *errorstr) malloc_strcat(errorstr, ", "); \
             malloc_strcat(errorstr, string); \
         }
-int CheckCertValidityOpenSSL(servername, certstatus, cert, errorstr)
-char *servername;
-int certstatus;
-X509 *cert;
-char **errorstr;
+int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char **errorstr)
 {
     SZCERTCHK(certstatus, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY, "certificate's issuer is not known")
     SZCERTCHK(certstatus, X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN, "self signed certificate encountered")
@@ -2578,7 +2574,7 @@ set_server_nickname(int server_index, char *nick)
         }
 /****************************************************************************/
     }
-    update_all_status();
+    update_all_status(0);
 }
 
 void

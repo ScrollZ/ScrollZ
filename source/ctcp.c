@@ -1342,7 +1342,11 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
         char    cbuf[COLORIZED_CHANNEL_LEN];
 #endif
         char    tmpbuf1[mybufsize / 2];
+#ifdef HAVE_STDARG_H
+        Window *(*func)(char *, ...);
+#else
         Window *(*func)();
+#endif
         ChannelList *chan;
 	NickList *joiner;
         Window *oldwin, *w = NULL;
@@ -1353,8 +1357,8 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
         if (get_int_var(HIGH_ASCII_VAR)) thing = "ì";
 #endif /* HAVE_ICONV_H */
         else thing = "*";
-        if (Stamp == 2) func = (Window *(*)()) say;
-        else func = (Window *(*)()) put_it;
+        if (Stamp == 2) func = say;
+        else func = put_it;
 /****************************************************************************/
         if (cmd && *cmd)
 	{
@@ -1489,7 +1493,7 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 	}
         if (foundar && w && (w != curr_scr_win)) {
             w->miscflags |= WINDOW_REPWORD;
-            update_all_status();
+            update_all_status(0);
         }
 	return NULL;
 }
@@ -2004,7 +2008,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 #else
                                 LagTimer=atoi(args)>>1;
 #endif /*CELE*/
-                                update_all_status();
+                                update_all_status(0);
                             }
                         }
 /****************************************************************************/

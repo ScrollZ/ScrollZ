@@ -599,7 +599,7 @@ dcc_check(fd_set *rd, fd_set *wd)
                                             snprintf(tmpbuf,sizeof(tmpbuf),"=%s",(*Client)->user);
                                             AddNick2List(tmpbuf,(*Client)->server);
                                         }
-                                        update_all_status();
+                                        update_all_status(0);
 /*****************************/
 /****************************************************************************/
 				}
@@ -801,7 +801,7 @@ dcc_open(DCC_list *Client)
 /****** Coded by Zakath ******/
                 if ((Client->flags&DCC_TYPES)==DCC_FILEREAD ||
                     (Client->flags&DCC_TYPES)==DCC_FILEREGET) CdccRecvNum++;
-                update_all_status();
+                update_all_status(0);
 /*****************************/
                 if ((Client->flags&DCC_TYPES)==DCC_CHAT) {
                     snprintf(tmpbuf,sizeof(tmpbuf),"=%s",user);
@@ -2468,7 +2468,7 @@ process_outgoing_file(DCC_list *Client)
 		}
 /****** Coded by Zakath ******/
                 CdccSendNum++;
-                update_all_status();
+                update_all_status(0);
 /*****************************/
 /****************************************************************************/
 	}
@@ -2495,7 +2495,7 @@ process_outgoing_file(DCC_list *Client)
                         DCCDone=1;
                         if (ShowDCCStatus) StatusDCC(NULL);
                         RemoveFromQueue(1);
-                        update_all_status();
+                        update_all_status(0);
 /****************************************************************************/
 			new_close(Client->read);
 			Client->read = Client->write = (-1);
@@ -2519,7 +2519,7 @@ process_outgoing_file(DCC_list *Client)
 	{
  		send(Client->write, tmp, (size_t)bytesread, 0);
 /**************************** Patched by Flier ******************************/
-                if (ShowDCCStatus && StatusDCC(Client)) update_all_status();
+                if (ShowDCCStatus && StatusDCC(Client)) update_all_status(0);
 /****************************************************************************/
 		Client->bytes_sent += bytesread;
 	}
@@ -2562,7 +2562,7 @@ process_outgoing_file(DCC_list *Client)
                 DCCDone=1;
                 if (ShowDCCStatus) StatusDCC(NULL);
                 RemoveFromQueue(1);
-                update_all_status();
+                update_all_status(0);
 /****************************************************************************/
 		new_close(Client->read);
 		Client->read = Client->write = -1;
@@ -2617,7 +2617,7 @@ process_incoming_file(DCC_list *Client)
                 if (CdccRecvNum<0) CdccRecvNum=0;
                 DCCDone=1;
                 if (ShowDCCStatus) StatusDCC(NULL);
-                update_all_status();
+                update_all_status(0);
 /****************************************************************************/
 		new_close(Client->read);
 		new_close(Client->file);
@@ -2635,7 +2635,7 @@ process_incoming_file(DCC_list *Client)
 	bytestemp = htonl(Client->bytes_read);
 	send(Client->write, (char *) &bytestemp, sizeof(u_32int), 0);
 /**************************** PATCHED by Flier ******************************/
-        if (ShowDCCStatus && StatusDCC(Client)) update_all_status();
+        if (ShowDCCStatus && StatusDCC(Client)) update_all_status(0);
 /****************************************************************************/
 }
 
@@ -2952,7 +2952,7 @@ dcc_close(char *args)
                     if (CdccRecvNum<0) CdccRecvNum=0;
                     DCCDone=1;
                     if (ShowDCCStatus) StatusDCC(NULL);
-                    update_all_status();
+                    update_all_status(0);
                 }
 /*****************************/
 /****************************************************************************/

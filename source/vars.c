@@ -109,10 +109,10 @@ static  void    SetStatusLines _((int));
 static  void    SetUsername _((char *));
 static  void    SetURLBufferSize _((int));
 
-extern  void    RedrawAll _((void));
-extern  void    UpdateFloodUsers _((void));
+extern  void    RedrawAll _((int));
+extern  void    UpdateFloodUsers _((int));
 extern  void    SetTrace _((char *));
-extern  void    SetNotificationLevel _((char *, char *, char *));
+extern  void    SetNotificationLevel _((char *));
 extern  int     DCCLowPort;
 extern  int     DCCHighPort;
 extern	char	*CelerityNtfy;
@@ -130,256 +130,256 @@ extern  int     URLnum;
  */
 IrcVariable irc_variable[] =
 {
-	{ "ALWAYS_SPLIT_BIGGEST",	BOOL_TYPE_VAR,	DEFAULT_ALWAYS_SPLIT_BIGGEST, NULL, NULL, 0, 0 },
+	{ "ALWAYS_SPLIT_BIGGEST",	BOOL_TYPE_VAR,	DEFAULT_ALWAYS_SPLIT_BIGGEST, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "AUTO_RECONNECT",		BOOL_TYPE_VAR,	DEFAULT_AUTO_RECONNECT, NULL, NULL, 0, 0 },
-	{ "AUTO_RECONNECT_CHANNELS",	BOOL_TYPE_VAR,	DEFAULT_AUTO_RECONNECT_CHANNELS, NULL, NULL, 0, 0 },
+	{ "AUTO_RECONNECT",		BOOL_TYPE_VAR,	DEFAULT_AUTO_RECONNECT, NULL, NULL, NULL, 0, 0 },
+	{ "AUTO_RECONNECT_CHANNELS",	BOOL_TYPE_VAR,	DEFAULT_AUTO_RECONNECT_CHANNELS, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "AUTO_UNMARK_AWAY",		BOOL_TYPE_VAR,	DEFAULT_AUTO_UNMARK_AWAY, NULL, NULL, 0, 0 },
-	{ "AUTO_WHOWAS",		BOOL_TYPE_VAR,	DEFAULT_AUTO_WHOWAS, NULL, NULL, 0, 0 },
+	{ "AUTO_UNMARK_AWAY",		BOOL_TYPE_VAR,	DEFAULT_AUTO_UNMARK_AWAY, NULL, NULL, NULL, 0, 0 },
+	{ "AUTO_WHOWAS",		BOOL_TYPE_VAR,	DEFAULT_AUTO_WHOWAS, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "AWAY_FILE",			STR_TYPE_VAR,	0, NULL, SetAwayFile, 0, 0 },
+	{ "AWAY_FILE",			STR_TYPE_VAR,	0, NULL, NULL, SetAwayFile, 0, 0 },
 /****************************************************************************/
-	{ "BEEP",			BOOL_TYPE_VAR,	DEFAULT_BEEP, NULL, NULL, 0, 0 },
-	{ "BEEP_MAX",			INT_TYPE_VAR,	DEFAULT_BEEP_MAX, NULL, NULL, 0, 0 },
+	{ "BEEP",			BOOL_TYPE_VAR,	DEFAULT_BEEP, NULL, NULL, NULL, 0, 0 },
+	{ "BEEP_MAX",			INT_TYPE_VAR,	DEFAULT_BEEP_MAX, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "BEEP_ON_MAIL",		BOOL_TYPE_VAR,	DEFAULT_BEEP_ON_MAIL, NULL, NULL, 0, 0 },
+	{ "BEEP_ON_MAIL",		BOOL_TYPE_VAR,	DEFAULT_BEEP_ON_MAIL, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "BEEP_ON_MSG",		STR_TYPE_VAR,	0, NULL, set_beep_on_msg, 0, 0 },
-	{ "BEEP_WHEN_AWAY",		INT_TYPE_VAR,	DEFAULT_BEEP_WHEN_AWAY, NULL, NULL, 0, 0 },
-	{ "BOLD_VIDEO",			BOOL_TYPE_VAR,	DEFAULT_BOLD_VIDEO, NULL, NULL, 0, 0 },
+	{ "BEEP_ON_MSG",		STR_TYPE_VAR,	0, NULL, NULL, set_beep_on_msg, 0, 0 },
+	{ "BEEP_WHEN_AWAY",		INT_TYPE_VAR,	DEFAULT_BEEP_WHEN_AWAY, NULL, NULL, NULL, 0, 0 },
+	{ "BOLD_VIDEO",			BOOL_TYPE_VAR,	DEFAULT_BOLD_VIDEO, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "CHANLOG_STRIP_ANSI",		BOOL_TYPE_VAR,	DEFAULT_CHANLOG_STRIP_ANSI, NULL, NULL, 0, 0 },
+	{ "CHANLOG_STRIP_ANSI",		BOOL_TYPE_VAR,	DEFAULT_CHANLOG_STRIP_ANSI, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "CHANNEL_NAME_WIDTH",		INT_TYPE_VAR,	DEFAULT_CHANNEL_NAME_WIDTH, NULL, update_all_status, 0, 0 },
-	{ "CLIENT_INFORMATION",		STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
-	{ "CLOCK",			BOOL_TYPE_VAR,	DEFAULT_CLOCK, NULL, update_all_status, 0, 0 },
-	{ "CLOCK_24HOUR",		BOOL_TYPE_VAR,	DEFAULT_CLOCK_24HOUR, NULL, reset_clock, 0, 0 },
-	{ "CLOCK_ALARM",		STR_TYPE_VAR,	0, NULL, set_alarm, 0, 0 },
-	{ "CMDCHARS",			STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
+	{ "CHANNEL_NAME_WIDTH",		INT_TYPE_VAR,	DEFAULT_CHANNEL_NAME_WIDTH, NULL, update_all_status, NULL, 0, 0 },
+	{ "CLIENT_INFORMATION",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "CLOCK",			BOOL_TYPE_VAR,	DEFAULT_CLOCK, NULL, update_all_status, NULL, 0, 0 },
+	{ "CLOCK_24HOUR",		BOOL_TYPE_VAR,	DEFAULT_CLOCK_24HOUR, NULL, reset_clock, NULL, 0, 0 },
+	{ "CLOCK_ALARM",		STR_TYPE_VAR,	0, NULL, NULL, set_alarm, 0, 0 },
+	{ "CMDCHARS",			STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "COLORIZE_CHANNELS",		BOOL_TYPE_VAR,	DEFAULT_COLORIZE_CHANNELS, NULL, RedrawAll, 0, 0 },
-	{ "COLORIZE_NICKS",		BOOL_TYPE_VAR,	DEFAULT_COLORIZE_NICKS, NULL, RedrawAll, 0, 0 },
-	{ "COLORIZE_WARP",		INT_TYPE_VAR,	DEFAULT_COLORIZE_WARP, NULL, RedrawAll, 0, 0 },
+	{ "COLORIZE_CHANNELS",		BOOL_TYPE_VAR,	DEFAULT_COLORIZE_CHANNELS, NULL, RedrawAll, NULL, 0, 0 },
+	{ "COLORIZE_NICKS",		BOOL_TYPE_VAR,	DEFAULT_COLORIZE_NICKS, NULL, RedrawAll, NULL, 0, 0 },
+	{ "COLORIZE_WARP",		INT_TYPE_VAR,	DEFAULT_COLORIZE_WARP, NULL, RedrawAll, NULL, 0, 0 },
 /****************************************************************************/
-	{ "COMMAND_MODE",		BOOL_TYPE_VAR,	DEFAULT_COMMAND_MODE, NULL, NULL, 0, 0 },
-	{ "CONTINUED_LINE",		STR_TYPE_VAR,	0, NULL, set_continued_line, 0, 0 },
-	{ "CTCP_REPLY_BACKLOG_SECONDS",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_BACKLOG_SECONDS, NULL, ctcp_reply_backlog_change, 0, 0 },
-	{ "CTCP_REPLY_FLOOD_SIZE",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_FLOOD_SIZE_VAR, NULL, NULL, 0, 0 },
-	{ "CTCP_REPLY_IGNORE_SECONDS",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_IGNORE_SECONDS, NULL, NULL, 0, 0 },
+	{ "COMMAND_MODE",		BOOL_TYPE_VAR,	DEFAULT_COMMAND_MODE, NULL, NULL, NULL, 0, 0 },
+	{ "CONTINUED_LINE",		STR_TYPE_VAR,	0, NULL, NULL, set_continued_line, 0, 0 },
+	{ "CTCP_REPLY_BACKLOG_SECONDS",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_BACKLOG_SECONDS, NULL, ctcp_reply_backlog_change, NULL, 0, 0 },
+	{ "CTCP_REPLY_FLOOD_SIZE",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_FLOOD_SIZE_VAR, NULL, NULL, NULL, 0, 0 },
+	{ "CTCP_REPLY_IGNORE_SECONDS",	INT_TYPE_VAR,	DEFAULT_CTCP_REPLY_IGNORE_SECONDS, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-/*        { "DCC_BLOCK_SIZE",		INT_TYPE_VAR,	DEFAULT_DCC_BLOCK_SIZE, NULL, NULL, 0, 0 },*/
-	{ "DCC_BLOCK_SIZE",		INT_TYPE_VAR,	DEFAULT_DCC_BLOCK_SIZE, NULL, SetDCCBlockSize, 0, 0 },
-	{ "DCC_HOST",		        STR_TYPE_VAR,	0, NULL, SetDCCHost, 0, 0 },
-	{ "DCC_PORTS",		        STR_TYPE_VAR,	0, NULL, SetDCCPorts, 0, 0 },
+/*        { "DCC_BLOCK_SIZE",		INT_TYPE_VAR,	DEFAULT_DCC_BLOCK_SIZE, NULL, NULL, NULL, 0, 0 },*/
+	{ "DCC_BLOCK_SIZE",		INT_TYPE_VAR,	DEFAULT_DCC_BLOCK_SIZE, NULL, SetDCCBlockSize, NULL, 0, 0 },
+	{ "DCC_HOST",		        STR_TYPE_VAR,	0, NULL, NULL, SetDCCHost, 0, 0 },
+	{ "DCC_PORTS",		        STR_TYPE_VAR,	0, NULL, NULL, SetDCCPorts, 0, 0 },
 /****************************************************************************/
-	{ "DEBUG",			INT_TYPE_VAR,	0, NULL, NULL, 0, 0 },
-	{ "DECRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
+	{ "DEBUG",			INT_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "DECRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 /**************************** PATCHED by Flier ******************************/
-        { "DEFAULT_PROTOCOL",		STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
+        { "DEFAULT_PROTOCOL",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "DISPLAY",			BOOL_TYPE_VAR,	DEFAULT_DISPLAY, NULL, NULL, 0, 0 },
+	{ "DISPLAY",			BOOL_TYPE_VAR,	DEFAULT_DISPLAY, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "DISPLAY_ANSI",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, RedrawAll, 0, 0 },
+	{ "DISPLAY_ANSI",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, RedrawAll, NULL, 0, 0 },
 /****************************************************************************/
-	{ "DISPLAY_ENCODING",		STR_TYPE_VAR,	0, NULL, set_display_encoding, 0, 0 },
-	{ "EIGHT_BIT_CHARACTERS",	BOOL_TYPE_VAR,	DEFAULT_EIGHT_BIT_CHARACTERS, NULL, eight_bit_characters, 0, 0 },
+	{ "DISPLAY_ENCODING",		STR_TYPE_VAR,	0, NULL, NULL, set_display_encoding, 0, 0 },
+	{ "EIGHT_BIT_CHARACTERS",	BOOL_TYPE_VAR,	DEFAULT_EIGHT_BIT_CHARACTERS, NULL, eight_bit_characters, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
 	{ "ENCRYPT_PAD_MSGS",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 	{ "ENCRYPT_PAD_PUBLIC",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 /****************************************************************************/
-	{ "ENCRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "EXEC_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_EXEC_PROTECTION, NULL, exec_warning, 0, VF_NODAEMON },
-	{ "FLOOD_AFTER",		INT_TYPE_VAR,	DEFAULT_FLOOD_AFTER, NULL, NULL, 0, 0 },
-	{ "FLOOD_RATE",			INT_TYPE_VAR,	DEFAULT_FLOOD_RATE, NULL, NULL, 0, 0 },
+	{ "ENCRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "EXEC_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_EXEC_PROTECTION, NULL, exec_warning, NULL, 0, VF_NODAEMON },
+	{ "FLOOD_AFTER",		INT_TYPE_VAR,	DEFAULT_FLOOD_AFTER, NULL, NULL, NULL, 0, 0 },
+	{ "FLOOD_RATE",			INT_TYPE_VAR,	DEFAULT_FLOOD_RATE, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	/*{ "FLOOD_USERS",		INT_TYPE_VAR,	DEFAULT_FLOOD_USERS, NULL, NULL, 0, 0 },*/
-	{ "FLOOD_USERS",		INT_TYPE_VAR,	DEFAULT_FLOOD_USERS, NULL, UpdateFloodUsers, 0, 0 },
+	/*{ "FLOOD_USERS",		INT_TYPE_VAR,	DEFAULT_FLOOD_USERS, NULL, NULL, NULL, 0, 0 },*/
+	{ "FLOOD_USERS",		INT_TYPE_VAR,	DEFAULT_FLOOD_USERS, NULL, UpdateFloodUsers, NULL, 0, 0 },
 /****************************************************************************/
-	{ "FLOOD_WARNING",		BOOL_TYPE_VAR,	DEFAULT_FLOOD_WARNING, NULL, NULL, 0, 0 },
-	{ "FULL_STATUS_LINE",		BOOL_TYPE_VAR,	DEFAULT_FULL_STATUS_LINE, NULL, update_all_status, 0, 0 },
-	{ "HELP_PAGER",			BOOL_TYPE_VAR,	DEFAULT_HELP_PAGER, NULL, NULL, 0, 0 },
-	{ "HELP_PATH",			STR_TYPE_VAR,	0, NULL, NULL, 0, VF_EXPAND_PATH|VF_NODAEMON },
-	{ "HELP_PROMPT",		BOOL_TYPE_VAR,	DEFAULT_HELP_PROMPT, NULL, NULL, 0, 0 },
-	{ "HELP_WINDOW",		BOOL_TYPE_VAR,	DEFAULT_HELP_WINDOW, NULL, NULL, 0, 0 },
-	{ "HIDE_CHANNEL_KEYS",		BOOL_TYPE_VAR,	DEFAULT_HIDE_CHANNEL_KEYS, NULL, update_all_status, 0, 0 },
-	{ "HIDE_PRIVATE_CHANNELS",	BOOL_TYPE_VAR,	DEFAULT_HIDE_PRIVATE_CHANNELS, NULL, update_all_status, 0, 0 },
-	{ "HIGHLIGHT_CHAR",		STR_TYPE_VAR,	0, NULL, set_highlight_char, 0, 0 },
+	{ "FLOOD_WARNING",		BOOL_TYPE_VAR,	DEFAULT_FLOOD_WARNING, NULL, NULL, NULL, 0, 0 },
+	{ "FULL_STATUS_LINE",		BOOL_TYPE_VAR,	DEFAULT_FULL_STATUS_LINE, NULL, update_all_status, NULL, 0, 0 },
+	{ "HELP_PAGER",			BOOL_TYPE_VAR,	DEFAULT_HELP_PAGER, NULL, NULL, NULL, 0, 0 },
+	{ "HELP_PATH",			STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_EXPAND_PATH|VF_NODAEMON },
+	{ "HELP_PROMPT",		BOOL_TYPE_VAR,	DEFAULT_HELP_PROMPT, NULL, NULL, NULL, 0, 0 },
+	{ "HELP_WINDOW",		BOOL_TYPE_VAR,	DEFAULT_HELP_WINDOW, NULL, NULL, NULL, 0, 0 },
+	{ "HIDE_CHANNEL_KEYS",		BOOL_TYPE_VAR,	DEFAULT_HIDE_CHANNEL_KEYS, NULL, update_all_status, NULL, 0, 0 },
+	{ "HIDE_PRIVATE_CHANNELS",	BOOL_TYPE_VAR,	DEFAULT_HIDE_PRIVATE_CHANNELS, NULL, update_all_status, NULL, 0, 0 },
+	{ "HIGHLIGHT_CHAR",		STR_TYPE_VAR,	0, NULL, NULL, set_highlight_char, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
 #if defined(__linux__) || defined(FORCE_HASCII)
-        { "HIGH_ASCII",		        BOOL_TYPE_VAR,	1, NULL, NULL, 0, 0 },
+        { "HIGH_ASCII",		        BOOL_TYPE_VAR,	1, NULL, NULL, NULL, 0, 0 },
 #else
-        { "HIGH_ASCII",		        BOOL_TYPE_VAR,	0, NULL, NULL, 0, 0 },
+        { "HIGH_ASCII",		        BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 #endif
 /****************************************************************************/
-	{ "HISTORY",			INT_TYPE_VAR,	DEFAULT_HISTORY, NULL, set_history_size, 0, VF_NODAEMON },
-	{ "HISTORY_FILE",		STR_TYPE_VAR,	0, NULL, set_history_file, 0, 0 },
-	{ "HOLD_MODE",			BOOL_TYPE_VAR,	DEFAULT_HOLD_MODE, NULL, reset_line_cnt, 0, 0 },
-	{ "HOLD_MODE_MAX",		INT_TYPE_VAR,	DEFAULT_HOLD_MODE_MAX, NULL, NULL, 0, 0 },
+	{ "HISTORY",			INT_TYPE_VAR,	DEFAULT_HISTORY, NULL, set_history_size, NULL, 0, VF_NODAEMON },
+	{ "HISTORY_FILE",		STR_TYPE_VAR,	0, NULL, NULL, set_history_file, 0, 0 },
+	{ "HOLD_MODE",			BOOL_TYPE_VAR,	DEFAULT_HOLD_MODE, NULL, reset_line_cnt, NULL, 0, 0 },
+	{ "HOLD_MODE_MAX",		INT_TYPE_VAR,	DEFAULT_HOLD_MODE_MAX, NULL, NULL, NULL, 0, 0 },
 /**************************** Patched by Flier ******************************/
-        { "HYPER_DCC",                  BOOL_TYPE_VAR,  DEFAULT_HYPER_DCC, NULL, NULL, 0, 0 },
+        { "HYPER_DCC",                  BOOL_TYPE_VAR,  DEFAULT_HYPER_DCC, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "INDENT",			BOOL_TYPE_VAR,	DEFAULT_INDENT, NULL, NULL, 0, 0 },
-	{ "INPUT_ALIASES",		BOOL_TYPE_VAR,	DEFAULT_INPUT_ALIASES, NULL, NULL, 0, 0 },
-	{ "INPUT_ENCODING",		STR_TYPE_VAR,	0, NULL, set_input_encoding, 0, 0 },
-	{ "INPUT_PROMPT",		STR_TYPE_VAR,	0, NULL, set_input_prompt, 0, 0 },
+	{ "INDENT",			BOOL_TYPE_VAR,	DEFAULT_INDENT, NULL, NULL, NULL, 0, 0 },
+	{ "INPUT_ALIASES",		BOOL_TYPE_VAR,	DEFAULT_INPUT_ALIASES, NULL, NULL, NULL, 0, 0 },
+	{ "INPUT_ENCODING",		STR_TYPE_VAR,	0, NULL, NULL, set_input_encoding, 0, 0 },
+	{ "INPUT_PROMPT",		STR_TYPE_VAR,	0, NULL, NULL, set_input_prompt, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "INPUT_PROMPT_SHIFT_NEW",	BOOL_TYPE_VAR,	DEFAULT_INPUT_PROMPT_SHIFT_NEW, 0, set_input_prompt_shift_new, 0, 0 },
+	{ "INPUT_PROMPT_SHIFT_NEW",	BOOL_TYPE_VAR,	DEFAULT_INPUT_PROMPT_SHIFT_NEW, 0, set_input_prompt_shift_new, NULL, 0, 0 },
 /****************************************************************************/
-	{ "INPUT_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_INPUT_PROTECTION, NULL, input_warning, 0, 0 },
-	{ "INSERT_MODE",		BOOL_TYPE_VAR,	DEFAULT_INSERT_MODE, NULL, update_all_status, 0, 0 },
-	{ "INVERSE_VIDEO",		BOOL_TYPE_VAR,	DEFAULT_INVERSE_VIDEO, NULL, NULL, 0, 0 },
-	{ "IRCHOST",			STR_TYPE_VAR,	0, NULL, set_irchost, 0, 0 },
-	{ "IRC_ENCODING",		STR_TYPE_VAR,	0, NULL, set_irc_encoding, 0, 0 },
+	{ "INPUT_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_INPUT_PROTECTION, NULL, input_warning, NULL, 0, 0 },
+	{ "INSERT_MODE",		BOOL_TYPE_VAR,	DEFAULT_INSERT_MODE, NULL, update_all_status, NULL, 0, 0 },
+	{ "INVERSE_VIDEO",		BOOL_TYPE_VAR,	DEFAULT_INVERSE_VIDEO, NULL, NULL, NULL, 0, 0 },
+	{ "IRCHOST",			STR_TYPE_VAR,	0, NULL, NULL, set_irchost, 0, 0 },
+	{ "IRC_ENCODING",		STR_TYPE_VAR,	0, NULL, NULL, set_irc_encoding, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "ISO2022_SUPPORT",		BOOL_TYPE_VAR,	DEFAULT_ISO2022_SUPPORT, NULL, NULL, 0, 0 },
+        { "ISO2022_SUPPORT",		BOOL_TYPE_VAR,	DEFAULT_ISO2022_SUPPORT, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "LASTLOG",			INT_TYPE_VAR,	DEFAULT_LASTLOG, NULL, set_lastlog_size, 0, 0 },
+	{ "LASTLOG",			INT_TYPE_VAR,	DEFAULT_LASTLOG, NULL, set_lastlog_size, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "LASTLOG_ANSI",		BOOL_TYPE_VAR,	1, NULL, NULL, 0, 0 },
+        { "LASTLOG_ANSI",		BOOL_TYPE_VAR,	1, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "LASTLOG_LEVEL",		STR_TYPE_VAR,	0, NULL, set_lastlog_level, 0, 0 },
-	{ "LOAD_PATH",			STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "LOG",			BOOL_TYPE_VAR,	DEFAULT_LOG, NULL, logger, 0, 0 },
- 	{ "LOGFILE",			STR_TYPE_VAR,	0, NULL, set_log_file, 0, VF_NODAEMON },
-	{ "MAIL",			INT_TYPE_VAR,	DEFAULT_MAIL, NULL, update_all_status, 0, VF_NODAEMON },
-	{ "MAKE_NOTICE_MSG",		BOOL_TYPE_VAR,	DEFAULT_MAKE_NOTICE_MSG, NULL, NULL, 0, 0},
+	{ "LASTLOG_LEVEL",		STR_TYPE_VAR,	0, NULL, NULL, set_lastlog_level, 0, 0 },
+	{ "LOAD_PATH",			STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "LOG",			BOOL_TYPE_VAR,	DEFAULT_LOG, NULL, logger, NULL, 0, 0 },
+ 	{ "LOGFILE",			STR_TYPE_VAR,	0, NULL, NULL, set_log_file, 0, VF_NODAEMON },
+	{ "MAIL",			INT_TYPE_VAR,	DEFAULT_MAIL, NULL, update_all_status, NULL, 0, VF_NODAEMON },
+	{ "MAKE_NOTICE_MSG",		BOOL_TYPE_VAR,	DEFAULT_MAKE_NOTICE_MSG, NULL, NULL, NULL, 0, 0},
 /**************************** PATCHED by Flier ******************************/
-        { "MAX_MODES",                  INT_TYPE_VAR,   DEFAULT_MAX_MODES, NULL, SetMaxModes, 0, 0 },
+        { "MAX_MODES",                  INT_TYPE_VAR,   DEFAULT_MAX_MODES, NULL, SetMaxModes, NULL, 0, 0 },
 /****************************************************************************/
-	{ "MAX_RECURSIONS",		INT_TYPE_VAR,	DEFAULT_MAX_RECURSIONS, NULL, NULL, 0, 0 },
+	{ "MAX_RECURSIONS",		INT_TYPE_VAR,	DEFAULT_MAX_RECURSIONS, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "MAX_WALLOP_NICKS",           INT_TYPE_VAR,   DEFAULT_MAX_WALLOP_NICKS, NULL, SetMaxWallopNicks, 0, 0 },
+        { "MAX_WALLOP_NICKS",           INT_TYPE_VAR,   DEFAULT_MAX_WALLOP_NICKS, NULL, SetMaxWallopNicks, NULL, 0, 0 },
 /****************************************************************************/
 #ifdef LITE
-	{ "MENU",			STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
+	{ "MENU",			STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 #else
-	{ "MENU",			STR_TYPE_VAR,	0, NULL, set_menu, 0, 0 },
+	{ "MENU",			STR_TYPE_VAR,	0, NULL, NULL, set_menu, 0, 0 },
 #endif
-	{ "MINIMUM_SERVERS",		INT_TYPE_VAR,	DEFAULT_MINIMUM_SERVERS, NULL, NULL, 0, VF_NODAEMON },
-	{ "MINIMUM_USERS",		INT_TYPE_VAR,	DEFAULT_MINIMUM_USERS, NULL, NULL, 0, VF_NODAEMON },
-	{ "NETSPLIT_TIME",		INT_TYPE_VAR,	DEFAULT_NETSPLIT_TIME, NULL, NULL, 0, 0 },
+	{ "MINIMUM_SERVERS",		INT_TYPE_VAR,	DEFAULT_MINIMUM_SERVERS, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "MINIMUM_USERS",		INT_TYPE_VAR,	DEFAULT_MINIMUM_USERS, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "NETSPLIT_TIME",		INT_TYPE_VAR,	DEFAULT_NETSPLIT_TIME, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "NOTIFICATION_LEVEL",		STR_TYPE_VAR,	0, NULL, SetNotificationLevel, 0, 0 },
+	{ "NOTIFICATION_LEVEL",		STR_TYPE_VAR,	0, NULL, NULL, SetNotificationLevel, 0, 0 },
 /****************************************************************************/
-	{ "NOTIFY_HANDLER",		STR_TYPE_VAR, 	0, 0, set_notify_handler, 0, 0 },
-	{ "NOTIFY_LEVEL",		STR_TYPE_VAR,	0, NULL, set_notify_level, 0, 0 },
-	{ "NOTIFY_ON_TERMINATION",	BOOL_TYPE_VAR,	DEFAULT_NOTIFY_ON_TERMINATION, NULL, NULL, 0, VF_NODAEMON },
+	{ "NOTIFY_HANDLER",		STR_TYPE_VAR, 	0, 0, NULL, set_notify_handler, 0, 0 },
+	{ "NOTIFY_LEVEL",		STR_TYPE_VAR,	0, NULL, NULL, set_notify_level, 0, 0 },
+	{ "NOTIFY_ON_TERMINATION",	BOOL_TYPE_VAR,	DEFAULT_NOTIFY_ON_TERMINATION, NULL, NULL, NULL, 0, VF_NODAEMON },
 /**************************** PATCHED by Flier ******************************/
-	{ "NOTIFY_SHOW_NAME",		BOOL_TYPE_VAR,	DEFAULT_NOTIFY_SHOW_NAME, NULL, NULL, 0, 0 },
-	{ "NOTIFY_STRING",		STR_TYPE_VAR,	0, NULL, Cnotifystring, 0, 0 },
+	{ "NOTIFY_SHOW_NAME",		BOOL_TYPE_VAR,	DEFAULT_NOTIFY_SHOW_NAME, NULL, NULL, NULL, 0, 0 },
+	{ "NOTIFY_STRING",		STR_TYPE_VAR,	0, NULL, NULL, Cnotifystring, 0, 0 },
 /****************************************************************************/
-	{ "NOVICE",			BOOL_TYPE_VAR,	DEFAULT_NOVICE, NULL, NULL, 0, 0 },
-	{ "NO_ASK_NICKNAME",		BOOL_TYPE_VAR,	DEFAULT_NO_ASK_NICKNAME, NULL, NULL, 0, 0 },
-	{ "NO_CTCP_FLOOD",		BOOL_TYPE_VAR,	DEFAULT_NO_CTCP_FLOOD, NULL, NULL, 0, 0 },
-	{ "OLD_ENCRYPT_PROGRAM",	BOOL_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "RATE_LIMIT_JOIN",		STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
-	{ "REALNAME",			STR_TYPE_VAR,	0, 0, set_realname, 0, VF_NODAEMON },
-	{ "SAME_WINDOW_ONLY",		BOOL_TYPE_VAR,	DEFAULT_SAME_WINDOW_ONLY, NULL, NULL, 0, 0 },
+	{ "NOVICE",			BOOL_TYPE_VAR,	DEFAULT_NOVICE, NULL, NULL, NULL, 0, 0 },
+	{ "NO_ASK_NICKNAME",		BOOL_TYPE_VAR,	DEFAULT_NO_ASK_NICKNAME, NULL, NULL, NULL, 0, 0 },
+	{ "NO_CTCP_FLOOD",		BOOL_TYPE_VAR,	DEFAULT_NO_CTCP_FLOOD, NULL, NULL, NULL, 0, 0 },
+	{ "OLD_ENCRYPT_PROGRAM",	BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "RATE_LIMIT_JOIN",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "REALNAME",			STR_TYPE_VAR,	0, 0, NULL, set_realname, 0, VF_NODAEMON },
+	{ "SAME_WINDOW_ONLY",		BOOL_TYPE_VAR,	DEFAULT_SAME_WINDOW_ONLY, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "SAVE_ENCRYPTION_KEYS",		BOOL_TYPE_VAR,	0, NULL, NULL, 0, 0 },
+        { "SAVE_ENCRYPTION_KEYS",		BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "SCREEN_OPTIONS", 		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "SCROLL",			BOOL_TYPE_VAR,	DEFAULT_SCROLL, NULL, set_scroll, 0, 0 },
+	{ "SCREEN_OPTIONS", 		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "SCROLL",			BOOL_TYPE_VAR,	DEFAULT_SCROLL, NULL, set_scroll, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "SCROLLZ_STRING",             STR_TYPE_VAR,   0, NULL, SetScrollZstr, 0, 0 },
+        { "SCROLLZ_STRING",             STR_TYPE_VAR,   0, NULL, NULL, SetScrollZstr, 0, 0 },
 /****************************************************************************/
-	{ "SCROLL_LINES",		INT_TYPE_VAR,	DEFAULT_SCROLL_LINES, NULL, set_scroll_lines, 0, 0 },
-	{ "SEND_IGNORE_MSG",		BOOL_TYPE_VAR,	DEFAULT_SEND_IGNORE_MSG, NULL, NULL, 0, 0 },
+	{ "SCROLL_LINES",		INT_TYPE_VAR,	DEFAULT_SCROLL_LINES, NULL, set_scroll_lines, NULL, 0, 0 },
+	{ "SEND_IGNORE_MSG",		BOOL_TYPE_VAR,	DEFAULT_SEND_IGNORE_MSG, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "SEND_USERHOST_ON_NICK_IN_USE",BOOL_TYPE_VAR, 0, NULL, NULL, 0, 0 },
+        { "SEND_USERHOST_ON_NICK_IN_USE",BOOL_TYPE_VAR, 0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "SHELL",			STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "SHELL_FLAGS",		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "SHELL_LIMIT",		INT_TYPE_VAR,	DEFAULT_SHELL_LIMIT, NULL, NULL, 0, VF_NODAEMON },
-	{ "SHOW_AWAY_ONCE",		BOOL_TYPE_VAR,	DEFAULT_SHOW_AWAY_ONCE, NULL, NULL, 0, 0 },
-	{ "SHOW_CHANNEL_NAMES",		BOOL_TYPE_VAR,	DEFAULT_SHOW_CHANNEL_NAMES, NULL, NULL, 0, 0 },
-	{ "SHOW_END_OF_MSGS",		BOOL_TYPE_VAR,	DEFAULT_SHOW_END_OF_MSGS, NULL, NULL, 0, 0 },
-	{ "SHOW_NUMERICS",		BOOL_TYPE_VAR,	DEFAULT_SHOW_NUMERICS, NULL, NULL, 0, 0 },
-	{ "SHOW_STATUS_ALL",		BOOL_TYPE_VAR,	DEFAULT_SHOW_STATUS_ALL, NULL, update_all_status, 0, 0 },
-	{ "SHOW_WHO_HOPCOUNT", 		BOOL_TYPE_VAR,	DEFAULT_SHOW_WHO_HOPCOUNT, NULL, NULL, 0, 0 },
+	{ "SHELL",			STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "SHELL_FLAGS",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "SHELL_LIMIT",		INT_TYPE_VAR,	DEFAULT_SHELL_LIMIT, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "SHOW_AWAY_ONCE",		BOOL_TYPE_VAR,	DEFAULT_SHOW_AWAY_ONCE, NULL, NULL, NULL, 0, 0 },
+	{ "SHOW_CHANNEL_NAMES",		BOOL_TYPE_VAR,	DEFAULT_SHOW_CHANNEL_NAMES, NULL, NULL, NULL, 0, 0 },
+	{ "SHOW_END_OF_MSGS",		BOOL_TYPE_VAR,	DEFAULT_SHOW_END_OF_MSGS, NULL, NULL, NULL, 0, 0 },
+	{ "SHOW_NUMERICS",		BOOL_TYPE_VAR,	DEFAULT_SHOW_NUMERICS, NULL, NULL, NULL, 0, 0 },
+	{ "SHOW_STATUS_ALL",		BOOL_TYPE_VAR,	DEFAULT_SHOW_STATUS_ALL, NULL, update_all_status, NULL, 0, 0 },
+	{ "SHOW_WHO_HOPCOUNT", 		BOOL_TYPE_VAR,	DEFAULT_SHOW_WHO_HOPCOUNT, NULL, NULL, NULL, 0, 0 },
 /**************************** Patched by Flier ******************************/
-        { "SSL_CA_FILE",                STR_TYPE_VAR,   0, NULL, SetSSLCAFile, 0, 0 },
-        { "SSL_PRIORITY_STRING",        STR_TYPE_VAR,   0, NULL, SetSSLPriority, 0, 0 },
-        { "SSL_VERIFY_CERTIFICATE",     BOOL_TYPE_VAR,  DEFAULT_SSL_VERIFY_CERTIFICATE, NULL, NULL, 0, 0 },
-	{ "STAMP_FORMAT",		STR_TYPE_VAR,	0, NULL, SetStampFormat, 0, 0 },
+        { "SSL_CA_FILE",                STR_TYPE_VAR,   0, NULL, NULL, SetSSLCAFile, 0, 0 },
+        { "SSL_PRIORITY_STRING",        STR_TYPE_VAR,   0, NULL, NULL, SetSSLPriority, 0, 0 },
+        { "SSL_VERIFY_CERTIFICATE",     BOOL_TYPE_VAR,  DEFAULT_SSL_VERIFY_CERTIFICATE, NULL, NULL, NULL, 0, 0 },
+	{ "STAMP_FORMAT",		STR_TYPE_VAR,	0, NULL, NULL, SetStampFormat, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_AWAY",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_CHANNEL",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_AWAY",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_CHANNEL",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "STATUS_CHANNELCOUNT",       	STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+        { "STATUS_CHANNELCOUNT",       	STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_CHANOP",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_CLOCK",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_FORMAT",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_FORMAT1",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_FORMAT2",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_CHANOP",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_CLOCK",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_FORMAT",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_FORMAT1",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_FORMAT2",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-	{ "STATUS_FORMAT3",             STR_TYPE_VAR,   0, NULL, build_status, 0, 0 },
+	{ "STATUS_FORMAT3",             STR_TYPE_VAR,   0, NULL, NULL, build_status, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_GROUP",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_HOLD",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_HOLD_LINES",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_INSERT",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_GROUP",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_HOLD",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_HOLD_LINES",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_INSERT",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "STATUS_LINES",		INT_TYPE_VAR,	DEFAULT_STATUS_LINES, NULL, SetStatusLines, 0, 0 },
-        { "STATUS_LOADAVG",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+        { "STATUS_LINES",		INT_TYPE_VAR,	DEFAULT_STATUS_LINES, NULL, SetStatusLines, NULL, 0, 0 },
+        { "STATUS_LOADAVG",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_MAIL",		STR_TYPE_VAR,	0, NULL, build_status, 0, VF_NODAEMON },
-	{ "STATUS_MODE",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_NOTIFY",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_NOTIFY_REPW_END_VAR",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_NOTIFY_REPW_START_VAR",	STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_OPER",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_OVERWRITE",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_QUERY",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_MAIL",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, VF_NODAEMON },
+	{ "STATUS_MODE",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_NOTIFY",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_NOTIFY_REPW_END_VAR",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_NOTIFY_REPW_START_VAR",	STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_OPER",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_OVERWRITE",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_QUERY",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
 #if defined(CELE) || defined(WANTANSI)
-        { "STATUS_REVERSE",		BOOL_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+        { "STATUS_REVERSE",		BOOL_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 #else
-        { "STATUS_REVERSE",		BOOL_TYPE_VAR,	1, NULL, build_status, 0, 0 },
+        { "STATUS_REVERSE",		BOOL_TYPE_VAR,	1, NULL, NULL, build_status, 0, 0 },
 #endif
 /****************************************************************************/
-	{ "STATUS_SCROLLED",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_SCROLLED_LINES",	STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_SERVER",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_UMODE",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_SCROLLED",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_SCROLLED_LINES",	STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_SERVER",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_UMODE",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "STATUS_UPTIME",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+        { "STATUS_UPTIME",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_USER",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_USER1",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_USER2",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "STATUS_USER3",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+	{ "STATUS_USER",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_USER1",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_USER2",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "STATUS_USER3",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "STATUS_USER4",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-        { "STATUS_USER5",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-        { "STATUS_USER6",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-        { "STATUS_USER7",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-        { "STATUS_USER8",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-        { "STATUS_USER9",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
+        { "STATUS_USER4",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+        { "STATUS_USER5",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+        { "STATUS_USER6",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+        { "STATUS_USER7",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+        { "STATUS_USER8",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+        { "STATUS_USER9",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
 /****************************************************************************/
-	{ "STATUS_WINDOW",		STR_TYPE_VAR,	0, NULL, build_status, 0, 0 },
-	{ "SUPPRESS_SERVER_MOTD",	BOOL_TYPE_VAR,	DEFAULT_SUPPRESS_SERVER_MOTD, NULL, NULL, 0, VF_NODAEMON },
-	{ "TAB",			BOOL_TYPE_VAR,	DEFAULT_TAB, NULL, NULL, 0, 0 },
-	{ "TAB_MAX",			INT_TYPE_VAR,	DEFAULT_TAB_MAX, NULL, NULL, 0, 0 },
+	{ "STATUS_WINDOW",		STR_TYPE_VAR,	0, NULL, NULL, build_status, 0, 0 },
+	{ "SUPPRESS_SERVER_MOTD",	BOOL_TYPE_VAR,	DEFAULT_SUPPRESS_SERVER_MOTD, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "TAB",			BOOL_TYPE_VAR,	DEFAULT_TAB, NULL, NULL, NULL, 0, 0 },
+	{ "TAB_MAX",			INT_TYPE_VAR,	DEFAULT_TAB_MAX, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "TRACE",			STR_TYPE_VAR, 	0, NULL, SetTrace, 0, 0 },
-        { "TRUNCATE_PUBLIC_CHANNEL",	BOOL_TYPE_VAR, 	DEFAULT_TRUNCATE_PUBLIC_CHANNEL, NULL, NULL, 0, 0 },
+        { "TRACE",			STR_TYPE_VAR, 	0, NULL, NULL, SetTrace, 0, 0 },
+        { "TRUNCATE_PUBLIC_CHANNEL",	BOOL_TYPE_VAR, 	DEFAULT_TRUNCATE_PUBLIC_CHANNEL, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
-	{ "UNDERLINE_VIDEO",		BOOL_TYPE_VAR,	DEFAULT_UNDERLINE_VIDEO, NULL, NULL, 0, 0 },
+	{ "UNDERLINE_VIDEO",		BOOL_TYPE_VAR,	DEFAULT_UNDERLINE_VIDEO, NULL, NULL, NULL, 0, 0 },
 /**************************** PATCHED by Flier ******************************/
-        { "URL_BUFFER_SIZE_VAR",		INT_TYPE_VAR,	30, NULL, SetURLBufferSize, 0, 0 },
-        { "USERNAME",		STR_TYPE_VAR,	0, NULL, SetUsername, 0, 0 },
+        { "URL_BUFFER_SIZE_VAR",		INT_TYPE_VAR,	30, NULL, SetURLBufferSize, NULL, 0, 0 },
+        { "USERNAME",		STR_TYPE_VAR,	0, NULL, NULL, SetUsername, 0, 0 },
 /****************************************************************************/
-	{ "USER_INFORMATION", 		STR_TYPE_VAR,	0, NULL, NULL, 0, 0 },
-	{ "USER_WALLOPS",		BOOL_TYPE_VAR,	DEFAULT_USER_WALLOPS, NULL, NULL, 0, 0 },
-	{ "VERBOSE_CTCP",		BOOL_TYPE_VAR,	DEFAULT_VERBOSE_CTCP, NULL, NULL, 0, 0 },
-	{ "WARN_OF_IGNORES",		BOOL_TYPE_VAR,	DEFAULT_WARN_OF_IGNORES, NULL, NULL, 0, 0 },
-	{ "XTERM_GEOMOPTSTR", 		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "XTERM_OPTIONS", 		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ "XTERM_PATH", 		STR_TYPE_VAR,	0, NULL, NULL, 0, VF_NODAEMON },
-	{ (char *) 0, 0, 0, 0, 0, 0, 0 }
+	{ "USER_INFORMATION", 		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "USER_WALLOPS",		BOOL_TYPE_VAR,	DEFAULT_USER_WALLOPS, NULL, NULL, NULL, 0, 0 },
+	{ "VERBOSE_CTCP",		BOOL_TYPE_VAR,	DEFAULT_VERBOSE_CTCP, NULL, NULL, NULL, 0, 0 },
+	{ "WARN_OF_IGNORES",		BOOL_TYPE_VAR,	DEFAULT_WARN_OF_IGNORES, NULL, NULL, NULL, 0, 0 },
+	{ "XTERM_GEOMOPTSTR", 		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "XTERM_OPTIONS", 		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ "XTERM_PATH", 		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
+	{ (char *) 0, 0, 0, 0, 0, 0, 0, 0 }
 };
 
 /*
@@ -634,8 +634,10 @@ set_var_value(int var_index, char *value)
 			}
 			if (loading_global)
 				var->int_flags |= VIF_GLOBAL;
-			if (var->func)
-				(var->func) (var->integer);
+/**************************** PATCHED by Flier ******************************/
+			if (var->int_func)
+				(var->int_func) (var->integer);
+/****************************************************************************/
 			say("Value of %s set to %s", var->name,
 				var->integer ? var_settings[ON]
 					     : var_settings[OFF]);
@@ -661,8 +663,10 @@ set_var_value(int var_index, char *value)
 				if (loading_global)
 					var->int_flags |= VIF_GLOBAL;
 				var->integer = *value;
-				if (var->func)
-					(var->func) (var->integer);
+/**************************** PATCHED by Flier ******************************/
+				if (var->int_func)
+					(var->int_func) (var->integer);
+/****************************************************************************/
 				say("Value of %s set to '%c'", var->name,
 					var->integer);
 			}
@@ -695,8 +699,10 @@ set_var_value(int var_index, char *value)
 			if (loading_global)
 				var->int_flags |= VIF_GLOBAL;
 			var->integer = val;
-			if (var->func)
-				(var->func) (var->integer);
+/**************************** PATCHED by Flier ******************************/
+			if (var->int_func)
+				(var->int_func) (var->integer);
+/****************************************************************************/
 			say("Value of %s set to %d", var->name, var->integer);
 		}
 		else
@@ -744,8 +750,10 @@ set_var_value(int var_index, char *value)
 		}
 		else
 			new_free(&(var->string));
-		if (var->func)
-			(var->func) (var->string);
+/**************************** PATCHED by Flier ******************************/
+		if (var->str_func)
+			(var->str_func) (var->string);
+/****************************************************************************/
 		say("Value of %s set to %s", var->name, var->string ?
 			var->string : "<EMPTY>");
 		break;

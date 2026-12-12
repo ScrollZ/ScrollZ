@@ -1753,7 +1753,7 @@ void PrintPublic(char *nick, char *col, char *channel, char *line, int print, in
     }
     if (foundar && w && (w != curr_scr_win)) {
         w->miscflags |= WINDOW_REPWORD;
-        update_all_status();
+        update_all_status(0);
     }
 }
 
@@ -2147,15 +2147,23 @@ void CurrentChanMode(char *command, char *args, char *subargs)
     else NoWindowChannel();
 }
 
-/* Just a declaration , needed to shut up the compiler */
-void NslookupNew();
-
 /* Looks up DNS entry */
 #ifndef LITE
+/* Just calls DoNslookup with correct parameters */
+void NslookupNew(WhoisStuff *wistuff, char *tmpnick)
+{
+    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
+    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
+        say("Can't find %s on IRC",tmpnick);
+        return;
+    }
+    DoNslookup(wistuff->host);
+}
+
 void Nslookup(char *command, char *args, char *subargs)
 {
     char *tmpstr;
-    void (*func)();
+    void (*func)(WhoisStuff *, char *);
     NickList *joiner;
 
     if (args && *args) {
@@ -2171,22 +2179,11 @@ void Nslookup(char *command, char *args, char *subargs)
                 return;
             }
         }
-        func=(void(*)())NslookupNew;
+        func=NslookupNew;
         server_list[from_server].SZWI++;
         add_userhost_to_whois(args,func);
     }
     else PrintUsage("NSLOOKUP entry");
-}
-
-/* Just calls DoNslookup with correct parameters */
-void NslookupNew(WhoisStuff *wistuff, char *tmpnick, char *text)
-{
-    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
-    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
-        say("Can't find %s on IRC",tmpnick);
-        return;
-    }
-    DoNslookup(wistuff->host);
 }
 
 /* This really does nslookup */
@@ -2316,7 +2313,7 @@ void RemoveLog(char *command, char *args, char *subargs)
     }
 out:
     AwayMsgNum=0;
-    update_all_status();
+    update_all_status(0);
 }
 
 /* Automatically changes nick */
@@ -2395,9 +2392,13 @@ void PrintChatMsg(DCC_list *client, char *line, int bytes, int iscrypted)
 #endif
     char thingleft[mybufsize/128];
     char thingright[mybufsize/128];
-    void (*func)()=(void(*)())put_it;
+#ifdef HAVE_STDARG_H
+    Window *(*func)(char *, ...) = put_it;
+#else
+    Window *(*func)() = put_it;
+#endif
 
-    if (Stamp==2) func=(void(*)())say;
+    if (Stamp==2) func=say;
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
@@ -2441,9 +2442,13 @@ void PrintMyChatMsg(char *nick, char *line, int iscrypted)
 #endif
     char thingleft[mybufsize/128];
     char thingright[mybufsize/128];
-    void (*func)()=(void(*)())put_it;
+#ifdef HAVE_STDARG_H
+    Window *(*func)(char *, ...) = put_it;
+#else
+    Window *(*func)() = put_it;
+#endif
 
-    if (Stamp==2) func=(void(*)())say;
+    if (Stamp==2) func=say;
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
@@ -3025,7 +3030,7 @@ int servernum;
                             for (tmp2=invisible_list;tmp2;tmp2=tmp2->next)
                                 if (tmp2->oldserver==servernum) tmp2->server=start;
                             new_free(&tmp->current_channel);
-                            update_all_status();
+                            update_all_status(0);
                             if (!visible) {
                                 snprintf(tmpbuf2,sizeof(tmpbuf2),"HIDE");
                                 window(NULL,tmpbuf2,NULL);

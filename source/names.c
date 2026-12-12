@@ -420,7 +420,7 @@ add_channel(char *channel, int server, int connected, ChannelList *copy, char *k
 				{	
 					set_channel_by_refnum(tmp->refnum, channel);
 					new->window = tmp;
-					update_all_status();
+					update_all_status(0);
                                         Trace(SZ_TRACE_WINDOW, "adding channel %s", channel);
                                         TraceWindowInfo(2, tmp);
 					return;
@@ -433,7 +433,7 @@ add_channel(char *channel, int server, int connected, ChannelList *copy, char *k
 		{
 			set_channel_by_refnum(possible->refnum, channel);
 			new->window = possible;
-			update_all_status();
+			update_all_status(0);
                         Trace(SZ_TRACE_WINDOW, "adding channel %s", channel);
                         TraceWindowInfo(2, possible);
 			return;
@@ -1816,7 +1816,7 @@ remove_from_channel(char *channel, char *nick, int server)
 		}
 	}
 /**************************** PATCHED by Flier ******************************/
-        update_all_status();
+        update_all_status(0);
 /****************************************************************************/
 }
 

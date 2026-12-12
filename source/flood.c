@@ -185,7 +185,7 @@ void CleanUpFlood(void) {
     new_free(&flood);
 }
 
-void UpdateFloodUsers(void) {
+void UpdateFloodUsers(int unused) {
     flood_users = get_int_var(FLOOD_USERS_VAR);
     check_flooding(NULL, NULL, 0, NULL);
 }

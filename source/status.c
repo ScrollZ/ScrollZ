@@ -461,10 +461,12 @@ update_clock(char *buf, size_t len, int flag)
 
 /*ARGSUSED*/
 void
-reset_clock(char *unused)
+/**************************** PATCHED by Flier ******************************/
+reset_clock(int unused)
+/****************************************************************************/
 {
 	update_clock(0, 0, RESET_TIME);
-	update_all_status();
+	update_all_status(0);
 }
 
 /**************************** PATCHED by Flier ******************************/
@@ -1073,7 +1075,7 @@ build_status(char *format)
 		for (i = func_cnt[k]; i < MAX_FUNCTIONS; i++)
 			status_func[k][i] = status_null_function;
 	}
-	update_all_status();
+	update_all_status(0);
 }
 
 /**************************** PATCHED by Flier ******************************/

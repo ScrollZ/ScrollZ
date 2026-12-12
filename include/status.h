@@ -42,7 +42,9 @@ extern	int	do_status_alarmed;
 	void	make_status _((Window *));
 	void	set_alarm _((char *));
  	char	*update_clock _((char *, size_t, int));
-	void	reset_clock _((char *));
+/**************************** PATCHED by Flier ******************************/
+	void	reset_clock _((int));
+/****************************************************************************/
 	void	build_status _((char *));
 	void	status_update _((int));
  	void	real_status_alarmed _((void));
