@@ -38,7 +38,7 @@ step" → first unchecked chunk.
 | Phase 2a — `Server` struct, connect, handshake, close | **DONE** (handshake wired in `login_to_server()`, not `connect_to_server_direct()`; works equivalently) |
 | Phase 2b — read path | **DONE** — `do_server()` read loop uses `ws_read_line()` when `ws_mode` (select() peek, 1s budget, same contract as `dgets()`); verified in-client + harness |
 | Phase 2c — write path | **DONE** (2026-12-12) — `send_to_server()` wraps lines with `ws_send_line()` when `ws_mode`; NICK/USER/JOIN/QUIT round-trip verified |
-| Phase 2d — auto-reconnect | Implemented by design (reconnect rebinds `ws_new()` + re-handshakes) — **needs verification** after 2b/2c |
+| Phase 2d — auto-reconnect | **DONE** (2026-12-12) — reconnect rebinds `ws_new()` + re-handshakes, verified with `tools/ws-reconnect-server.py` (simulated drop) and kill/restart test |
 | Phase 3 — config & UX (persistence, flag, help) | **NOT DONE** |
 | Phase 4 — `wss://` (TLS) | **NOT DONE** (`/server wss://` currently rejected with a message) |
 | Phase 5 — testing & hardening | **NOT DONE** (core harness passes; integration tests pending) |
@@ -60,7 +60,7 @@ step" → first unchecked chunk.
 | `wss://` TLS path | **MISSING** | Phase 4 — reuse gnutls/openssl code in `login_to_server()` |
 | Read path integration | DONE | Phase 2b — `ws_read_line()` in `do_server()` |
 | Write path integration (`send_to_server()`) | DONE | Phase 2c — `ws_send_line()` branch in `send_to_server()` |
-| Auto-reconnect with re-handshake | unverified | Phase 2d |
+| Auto-reconnect with re-handshake | DONE | Phase 2d — verified end-to-end |
 | User-visible configuration (persistence, flag, help) | **MISSING** | Phase 3 |
 
 Verified working (2026-12-12, chunk 2c): `send_to_server()` write path —
@@ -85,7 +85,7 @@ flags).
 
 ## Current next step
 
-**Chunk 2d — auto-reconnect verification**. See below.
+**Chunk 2d is DONE.** Next up: **Phase 3 — configuration & UX** (persist `ws://` in the server list, user-facing flag/setting, help text). See the Phase 3 checklist below.
 
 ---
 
@@ -130,13 +130,32 @@ flags).
       OK, close frame status 1000. Plain-TCP regression (fake server,
       port 9003): raw `NICK`/`USER` + `\n` still sent unframed.
 
-#### Chunk 2d — Auto-reconnect verification
-- [ ] `AUTO_RECONNECT` path (~l.453-484) + `get_connected()`: confirm that
+#### Chunk 2d — Auto-reconnect verification (DONE 2026-12-12)
+- [x] `AUTO_RECONNECT` path (~l.453-484) + `get_connected()`: confirmed that
       reconnect rebinds a fresh `WebSocket` (done in
       `connect_to_server_direct()`) and re-runs `ws_client_handshake()` (done
-      in `login_to_server()`); fix anything broken.
-- [ ] Check: kill test server, watch client reconnect and re-handshake;
-      `ws_free()` on the old state, no leaks. **Then update this file + commit.**
+      in `login_to_server()`). `ws_mode` persists in the server list across
+      disconnects, and both `close_server()` and `connect_to_server_direct()`
+      free any stale `ws` state before rebinding — no changes needed there.
+      Fix applied: `ws_read_line()` no longer prints "WebSocket: read error"
+      for connection-level errnos (`ECONNREFUSED`/`ECONNRESET`/`ECONNABORTED`/
+      `EPIPE`/`ENOTCONN`) — these occur when a non-blocking reconnect connect()
+      fails after being reported pending, and the caller already reports the
+      disconnect; previously the line surfaced as a scary spurious message.
+- [x] Check: new `tools/ws-reconnect-server.py` (Python 3 stdlib, listens
+      across connections) verifies the deterministic path: connection #1 gets
+      MOTD #1, then a CLOSE frame on the client's first line (simulated drop
+      with the listener still up); the client auto-reconnects and performs
+      handshake #2 (rebind + re-handshake proven), receives MOTD #2, answers
+      the server PING, and exits with a clean close frame (status 1000) —
+      server reports `PASS`. Kill/restart test with `ws-test-server.py`:
+      server process killed mid-session → client detects the drop, reconnect
+      attempt to the dead port fails cleanly (no crash, no spurious WS error),
+      state fully reset; manual `/server ws://...` after restart reconnects
+      and re-handshakes. Standalone harness `tools/ws-test.c` re-run: PASS.
+      Leak check by inspection (valgrind unavailable): `ws_free()` in
+      `close_server()` and in the rebind path of `connect_to_server_direct()`;
+      consumed line slots nulled in `ws_read_line()`. Build clean.
 
 ### Phase 3 — Configuration & UX
 - [ ] Formal URI parsing: `ws://host[:port]` persisted in the server list;
@@ -212,6 +231,10 @@ external WS↔TCP proxy (not native support).
   accept verification, `binary.ircv3.net`, test IRC lines, ping/pong, close).
 - `tools/ws-test.c` — standalone C harness (build via `source/Makefile`
   target or manually) exercising framing edge cases.
+- `tools/ws-reconnect-server.py` — multi-connection Python 3 stdlib WS test
+  server for Phase 2d: simulates a server drop (CLOSE frame while staying
+  reachable) and requires a second connection to re-handshake; exits 0 only
+  on the full PASS sequence.
 
 ### Estimation (original, pre-integration)
 

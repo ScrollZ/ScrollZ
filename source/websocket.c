@@ -703,7 +703,15 @@ ssize_t ws_read_line(WebSocket *ws, char *buf, size_t buflen)
             if (n < 0) {
                 if (errno == EINTR)
                     continue;
-                say("WebSocket: read error: %s", strerror(errno));
+                /* A non-blocking connect() that was reported as pending
+                   and then failed (e.g. auto-reconnect to a server that
+                   stayed down) surfaces here as a connection-level
+                   errno.  The caller already reports the disconnect,
+                   so don't add a scary WebSocket-specific message. */
+                if (errno != ECONNREFUSED && errno != ECONNRESET &&
+                    errno != ECONNABORTED && errno != EPIPE &&
+                    errno != ENOTCONN)
+                    say("WebSocket: read error: %s", strerror(errno));
                 ws->state = WS_STATE_CLOSED;
                 return -1;
             }
