@@ -89,7 +89,7 @@ typedef struct	timerlist_stru
 	unsigned microseconds;
 /**************************** PATCHED by Flier ******************************/
         int     visible;
-        void    (*func)();
+        void    (*func)(char *);
 /****************************************************************************/
         int     server;
 	char	*command;

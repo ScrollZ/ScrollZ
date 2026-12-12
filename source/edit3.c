@@ -345,7 +345,7 @@ void NHProtToggle(char *command, char *args, char *subargs)
         for (whowas=whowas_chan_list;whowas;whowas=whowas->next)
             whowas->channellist->NHProt=
                 NHProt?CheckChannel(whowas->channellist->channel,NHProtChannels):0;
-        update_all_status();
+        update_all_status(0);
     }
     strcpy(tmpbuf1,"Nethack protection");
     *tmpbuf3='\0';
@@ -487,6 +487,24 @@ void NoChat(char *command, char *args, char *subargs)
     dcc_close(tmpbuf);
 }
 
+/* Launches finger on nick if he/she is not on your joinlist */
+void FingerNew(WhoisStuff *wistuff, char *tmpnick)
+{
+    char tmpbuf1[mybufsize/4];
+    char tmpbuf2[mybufsize/4];
+
+    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
+    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
+        say("Can't find %s on IRC",tmpnick);
+        return;
+    }
+    if (*(wistuff->user)!='~') snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",wistuff->user,wistuff->host);
+    else snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",&(wistuff->user[1]),wistuff->host);
+    snprintf(tmpbuf2,sizeof(tmpbuf2),"finger %s",tmpbuf1);
+    execcmd(NULL,tmpbuf2,NULL);
+    say("Launching finger on %s",tmpbuf1);
+}
+
 /* Launches finger on nick */
 #ifndef LITE
 void Finger(char *command, char *args, char *subargs)
@@ -494,7 +512,7 @@ void Finger(char *command, char *args, char *subargs)
     char *tmpnick;
     char *tmpstr;
     char tmpbuf[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *);
     NickList *joiner;
 
     if (*args) {
@@ -514,31 +532,13 @@ void Finger(char *command, char *args, char *subargs)
                 say("Launching finger on %s",tmpstr);
             }
             else {
-                func=(void(*)())FingerNew;
+                func=FingerNew;
                 server_list[from_server].SZWI++;
                 add_userhost_to_whois(tmpnick,func);
             }
         }
     }
     else PrintUsage("FINGER nick or host");
-}
-
-/* Launches finger on nick if he/she is not on your joinlist */
-void FingerNew(WhoisStuff *wistuff, char *tmpnick)
-{
-    char tmpbuf1[mybufsize/4];
-    char tmpbuf2[mybufsize/4];
-
-    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
-    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
-        say("Can't find %s on IRC",tmpnick);
-        return;
-    }
-    if (*(wistuff->user)!='~') snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",wistuff->user,wistuff->host);
-    else snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",&(wistuff->user[1]),wistuff->host);
-    snprintf(tmpbuf2,sizeof(tmpbuf2),"finger %s",tmpbuf1);
-    execcmd(NULL,tmpbuf2,NULL);
-    say("Launching finger on %s",tmpbuf1);
 }
 #endif /* LITE */
 
@@ -1103,7 +1103,7 @@ void FloodProtToggle(char *command, char *args, char *subargs)
     }
     else if (FloodProt) PrintSetting("Flood protection","ON",empty_string,empty_string);
     else PrintSetting("Flood protection","OFF",empty_string,empty_string);
-    update_all_status();
+    update_all_status(0);
 }
 
 /* Checks if channel is on your friend's channels list */

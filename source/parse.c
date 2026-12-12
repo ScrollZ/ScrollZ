@@ -401,7 +401,7 @@ p_topic(char *from, char **ArgList)
 /****************************************************************************/
 	}
 /**************************** PATCHED by Flier ******************************/
-        update_all_status();
+        update_all_status(0);
 /****************************************************************************/
  	restore_message_from();
 }
@@ -1206,7 +1206,7 @@ p_pong(char *from, char **ArgList)
 #else
                         LagTimer=timenow.tv_sec;
 #endif
-                        update_all_status();
+                        update_all_status(0);
                     }
                 }
                 else if (!strcmp(ArgList[1],"szlagmeter") ||
@@ -1220,11 +1220,11 @@ p_pong(char *from, char **ArgList)
                         LagTimer.tv_usec=LagTimer.tv_usec-PingSent.tv_usec+1000000;
                         LagTimer.tv_sec--;
                     }
-                    update_all_status();
+                    update_all_status(0);
 #else
                     LagTimer=time((time_t *) 0)-PingSent;
 #endif
-                    update_all_status();
+                    update_all_status(0);
                 }
                 else say("%s: PONG received from %s", ArgList[0], from);
             }
@@ -1416,7 +1416,7 @@ p_channel(char *from, char **ArgList)
                                 if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf) - 1);
                                 strmcat(tmpbuf, channel, sizeof(tmpbuf) - 1);
                                 malloc_strcpy(&(server_list[parsing_server_index].LastJoin), tmpbuf);
-                                update_all_status();
+                                update_all_status(0);
                             }
                         }
                         else
@@ -1445,7 +1445,7 @@ p_channel(char *from, char **ArgList)
                     if (ov && *ov) strmcat(tmpbuf, "+", sizeof(tmpbuf) - 1);
                     strmcat(tmpbuf, channel, sizeof(tmpbuf) - 1);
                     malloc_strcpy(&(server_list[parsing_server_index].LastJoin), tmpbuf);
-                    update_all_status();
+                    update_all_status(0);
                 }
 /****************************************************************************/
  		restore_message_from();
@@ -1721,7 +1721,7 @@ p_mode(char *from, char **ArgList)
 						line, channel, from);
 			update_user_mode(line);
 		}
-		update_all_status();
+		update_all_status(0);
 	}
  	restore_message_from();
 }
@@ -1811,7 +1811,7 @@ p_kick(char *from, char **ArgList)
 /**************************** PATCHED by Flier ******************************/
                         if (rejoin) e_channel("JOIN",tmpbuf,NULL);
 /****************************************************************************/
-			update_all_status();
+			update_all_status(0);
 		}
 		else
 		{

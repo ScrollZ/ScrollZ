@@ -835,7 +835,7 @@ void Ban(char *command, char *args, char *subargs)
 {
     char *channel = (char *) 0;
     char *tmpnick;
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     NickList *joiner;
     ChannelList *chan;
 
@@ -857,7 +857,7 @@ void Ban(char *command, char *args, char *subargs)
                         joiner=CheckJoiners(tmpnick,NULL,from_server,NULL);
                         if (joiner) BanIt(channel,joiner->nick,joiner->userhost,0,NULL,0);
                         else {
-                            func=(void(*)())BanNew;
+                            func=BanNew;
                             server_list[from_server].SZWI++;
                             add_to_whois_queue(tmpnick,func,"%s",channel);
                         }
@@ -899,7 +899,7 @@ void BanKick(char *command, char *args, char *subargs)
 #ifdef EXTRAS
     char tmpbuf2[mybufsize / 4];
 #endif
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     NickList *joiner;
     ChannelList *chan;
 
@@ -947,7 +947,7 @@ void BanKick(char *command, char *args, char *subargs)
                 joiner = CheckJoiners(tmpnick, NULL, from_server, NULL);
                 if (joiner) BanIt(channel, joiner->nick, joiner->userhost, 0, NULL, 0);
                 else {
-                    func = (void(*)()) BanKickNew;
+                    func = BanKickNew;
                     server_list[from_server].SZWI++;
                     add_to_whois_queue(tmpnick, func, "%s %s", command, channel);
                 }
@@ -2284,7 +2284,7 @@ void AddFriend(char *command, char *args, char *subargs)
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
     char tmpbuf3[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     NickList *joiner;
 
     tmpnick=new_next_arg(args,&args);
@@ -2310,7 +2310,7 @@ void AddFriend(char *command, char *args, char *subargs)
             AddFriend2List(joiner->nick,tmpbuf3,tmpbuf1);
         }
         else {
-            func=(void(*)())AddFriendNew;
+            func=AddFriendNew;
             server_list[from_server].SZWI++;
             add_to_whois_queue(tmpnick,func,"%s",tmpbuf1);
         }
@@ -2551,7 +2551,7 @@ void AddAutoBanKick(char *command, char *args, char *subargs)
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
     char tmpbuf3[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     NickList *joiner;
 
     tmpnick=new_next_arg(args,&args);
@@ -2576,7 +2576,7 @@ void AddAutoBanKick(char *command, char *args, char *subargs)
             AddBK2List(tmpbuf3,tmpshit,tmpbuf1);
         }
         else {
-            func=(void(*)())AddBKNew;
+            func=AddBKNew;
             server_list[from_server].SZWI++;
             snprintf(tmpbuf1,sizeof(tmpbuf1),"%s %s %s",tmpshit,tmpchan,args);
             add_to_whois_queue(tmpnick,func,"%s",tmpbuf1);
@@ -2739,12 +2739,26 @@ void ShowBans(char *command, char *args, char *subargs)
     }
 }
 
+/* Removes friend from your friends list if he/she is not on joinlist */
+void RemoveFriendNew(WhoisStuff *wistuff, char *tmpnick)
+{
+    char tmpbuf[mybufsize/4];
+
+    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
+    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
+        say("Can't find %s on IRC",tmpnick);
+        return;
+    }
+    snprintf(tmpbuf,sizeof(tmpbuf),"%s!%s@%s",wistuff->nick,wistuff->user,wistuff->host);
+    RemoveFriendFromList(tmpbuf);
+}
+
 /* Removes friend from your friends list */
 void RemoveFriend(char *command, char *args, char *subargs)
 {
     char *tmpnick=(char *) 0;
     char tmpbuf[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *);
     NickList *joiner;
 
     if (!(*args)) PrintUsage("REMF nick/filter");
@@ -2760,25 +2774,11 @@ void RemoveFriend(char *command, char *args, char *subargs)
                 RemoveFriendFromList(tmpbuf);
                 return;
             }
-            func=(void(*)())RemoveFriendNew;
+            func=RemoveFriendNew;
             server_list[from_server].SZWI++;
             add_userhost_to_whois(tmpnick,func);
         }
     }
-}
-
-/* Removes friend from your friends list if he/she is not on joinlist */
-void RemoveFriendNew(WhoisStuff *wistuff, char *tmpnick)
-{
-    char tmpbuf[mybufsize/4];
-
-    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
-    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
-        say("Can't find %s on IRC",tmpnick);
-        return;
-    }
-    snprintf(tmpbuf,sizeof(tmpbuf),"%s!%s@%s",wistuff->nick,wistuff->user,wistuff->host);
-    RemoveFriendFromList(tmpbuf);
 }
 
 /* This really removes him/her from your friends list */
@@ -2855,12 +2855,26 @@ void RemoveFriendFromList(char *userhost)
     }
 }
 
+/* Removes user from your auto (ban) kick list if he/she is not on joinlist */
+void RemoveAutoBanKickNew(WhoisStuff *wistuff, char *tmpnick)
+{
+    char tmpbuf[mybufsize/4];
+
+    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
+    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
+        say("Can't find %s on IRC",tmpnick);
+        return;
+    }
+    snprintf(tmpbuf,sizeof(tmpbuf),"%s!%s@%s",wistuff->nick,wistuff->user,wistuff->host);
+    RemoveAutoBanKickFromList(tmpbuf);
+}
+
 /* Removes user from your auto (ban) kick list */
 void RemoveAutoBanKick(char *command, char *args, char *subargs)
 {
     char *tmpnick=(char *) 0;
     char tmpbuf[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *);
     NickList *joiner;
 
     if (!(*args)) PrintUsage("REMBK nick/filter");
@@ -2876,25 +2890,11 @@ void RemoveAutoBanKick(char *command, char *args, char *subargs)
                 RemoveAutoBanKickFromList(tmpbuf);
                 return;
             }
-            func=(void(*)())RemoveAutoBanKickNew;
+            func=RemoveAutoBanKickNew;
             server_list[from_server].SZWI++;
             add_userhost_to_whois(tmpnick,func);
         }
     }
-}
-
-/* Removes user from your auto (ban) kick list if he/she is not on joinlist */
-void RemoveAutoBanKickNew(WhoisStuff *wistuff, char *tmpnick)
-{
-    char tmpbuf[mybufsize/4];
-
-    if (server_list[from_server].SZWI) server_list[from_server].SZWI--;
-    if (wistuff->not_on || !wistuff->nick || my_stricmp(wistuff->nick,tmpnick)) {
-        say("Can't find %s on IRC",tmpnick);
-        return;
-    }
-    snprintf(tmpbuf,sizeof(tmpbuf),"%s!%s@%s",wistuff->nick,wistuff->user,wistuff->host);
-    RemoveAutoBanKickFromList(tmpbuf);
 }
 
 /* This really removes him/her from your auto (ban) kick list */
@@ -2968,7 +2968,7 @@ void Version(char *command, char *args, char *subargs)
 /* Unbans nick */
 void Unban(char *command, char *args, char *subargs)
 {
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     char *tmpnick=(char *) 0;
     char *channel;
     char tmpbuf[mybufsize/4];
@@ -2990,7 +2990,7 @@ void Unban(char *command, char *args, char *subargs)
                     UnbanIt(tmpbuf,channel,from_server);
                     return;
                 }
-                func=(void(*)())UnbanNew;
+                func=UnbanNew;
                 server_list[from_server].SZWI++;
                 add_to_whois_queue(tmpnick,func,"%s",channel);
             }
@@ -3110,7 +3110,7 @@ void Ignore(char *command, char *args, char *subargs)
     char tmpbuf1[mybufsize/4];
     char tmpbuf2[mybufsize/4];
     char tmpbuf3[mybufsize/4];
-    void (*func)();
+    void (*func)(WhoisStuff *, char *, char *);
     NickList *joiner;
 
     if (*args) {
@@ -3146,7 +3146,7 @@ void Ignore(char *command, char *args, char *subargs)
             timercmd("TIMER",tmpbuf1,NULL);
             return;
         }
-        func=(void(*)())IgnoreNew;
+        func=IgnoreNew;
         server_list[from_server].SZWI++;
         add_to_whois_queue(tmpnick,func,"%d %s",igtime,args);
     }
@@ -3293,7 +3293,7 @@ void SetAway(char *command, char *args, char *subargs)
     else {
         fclose(awayfile);
         AwaySave("SetAway", SAVEAWAY);
-        update_all_status();
+        update_all_status(0);
     }
     umask(oldumask);
 }
@@ -3338,7 +3338,7 @@ void SetBackDelete(char *stuff, char *line)
         if (done==0) say("File %s has been deleted",filename);
         else say("Can't delete file %s",filename);
         AwayMsgNum=0;
-        update_all_status();
+        update_all_status(0);
     }
     if (!stuff) return;
     strcpy(tmpbuf,"-ALL");
@@ -3954,7 +3954,7 @@ void NewHost(char *command, char *args, char *subargs)
     if (newhname) {
         malloc_strcpy(&source_host, newhname);
         set_string_var(IRCHOST_VAR, newhname);
-        set_irchost();
+        set_irchost(NULL);
         ReconnectServer(NULL, NULL, NULL);
     }
     else PrintUsage("NEWHOST <Virtual Host>");
@@ -4103,7 +4103,7 @@ void NewHost(char *command, char *args, char *subargs)
     if (chosenname) {
         malloc_strcpy(&source_host, chosenname);
         set_string_var(IRCHOST_VAR, chosenname);
-        set_irchost();
+        set_irchost(NULL);
         ReconnectServer(NULL,NULL,NULL);
         new_free(&chosenname);
     }

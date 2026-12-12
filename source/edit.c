@@ -2441,7 +2441,7 @@ away(char *command, char *args, char *subargs)
 					away_set = 1;
 		}
 	}
-	update_all_status();
+	update_all_status(0);
 }
 
 /* e_quit: The /QUIT, /EXIT, etc command */

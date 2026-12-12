@@ -45,7 +45,7 @@ typedef struct QueueStru
 typedef struct CdccCommandStr
 {
     char   *command;                      /* Cdcc command name */
-    void   (*function)();                 /* Corresponding function */
+    void   (*function)(char *);           /* Corresponding function */
 } CdccCom;
 
 #endif /* _cdcc_h_ */

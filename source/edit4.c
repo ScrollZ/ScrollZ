@@ -296,7 +296,7 @@ void PrintMessage(char *nick, char *userhost, char *msg, int print, int iscrypte
     if (away_set || LogOn) {
        AwaySave(tmpbuf1, SAVEMSG);
        AwayMsgNum++;
-       update_all_status();
+       update_all_status(0);
     }
     SendNotification(NOTIFYMSG, tmpbuf1);
     AddNick2List(nick, from_server);
@@ -1745,7 +1745,7 @@ void CTCPCloakingToggle(char *command, char *args, char *subargs)
     if (CTCPCloaking==1) PrintSetting("CTCP cloaking","ON",empty_string,empty_string);
     else if (CTCPCloaking==2) PrintSetting("CTCP cloaking","HIDE",empty_string,empty_string);
     else PrintSetting("CTCP cloaking","OFF",empty_string,empty_string);
-    update_all_status();
+    update_all_status(0);
 }
 
 void Check4WordKick(char *line, NickList *joiner, int privs, ChannelList *chan)
@@ -2349,7 +2349,7 @@ void HandleNotifyOn(char *nick, int server)
 }
 
 /* Handles userhost reply */
-void HandleUserhost(WhoisStuff *wistuff, char *tmpnick, char *text)
+void HandleUserhost(WhoisStuff *wistuff, char *tmpnick)
 {
     char tmpbuf1[mybufsize/4];
 #ifdef WANTANSI

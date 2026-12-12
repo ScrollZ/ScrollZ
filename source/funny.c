@@ -448,7 +448,7 @@ funny_mode(char *from, char **ArgList)
                 }
 /****************************************************************************/
 		tmp->status |= CHAN_MODE;
-		update_all_status();
+		update_all_status(0);
 	}
 	else
 	{

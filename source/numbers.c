@@ -559,7 +559,7 @@ nickname_sendline(char *data, char *nick)
 		}
 		from_server = server;
 		already_doing_reset_nickname = 0;
-		update_all_status();
+		update_all_status(0);
 /**************************** PATCHED by Flier ******************************/
 /*#if 0*/ /* blundernet */
 /****************************************************************************/
@@ -620,7 +620,7 @@ reset_nickname(char *from, char **ArgList)
 		add_wait_prompt("Nickname: ", nickname_sendline, server_num,
 			WAIT_PROMPT_LINE);
 	}
-	update_all_status();
+	update_all_status(0);
 }
 
 /*ARGSUSED*/
@@ -1280,7 +1280,7 @@ numbered_command(char *from, int comm, char **ArgList)
 		if (do_hook(current_numeric, "%s %s", from, *ArgList))
 			display_msg(from, ArgList);
 		set_server_operator(parsing_server_index, 1);
-		update_all_status();	/* fix the status line */
+		update_all_status(0);	/* fix the status line */
 		break;
 
 	case 401:		/* #define ERR_NOSUCHNICK       401 */
@@ -1811,7 +1811,7 @@ numbered_command(char *from, int comm, char **ArgList)
 		case 385:		/* #define RPL_NOTOPERANYMORE   385 */
 			set_server_operator(parsing_server_index, 0);
 			display_msg(from, ArgList);
-			update_all_status();
+			update_all_status(0);
 			break;
                         
 /**************************** PATCHED by Flier ******************************/

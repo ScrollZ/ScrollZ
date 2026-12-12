@@ -154,7 +154,7 @@ extern int  matchmcommand _((char *, int));
 extern int  AddLast _((List *, List *));
 extern int  AddFirst _((List *, List *));
 extern void AddJoinChannel _((void));
-extern void HandleUserhost _((WhoisStuff *, char *, char *));
+extern void HandleUserhost _((WhoisStuff *, char *));
 extern void CreateBan _((char *, char *, char *));
 extern void ColorizeJoiner _((NickList *, char *));
 extern void CleanUpCdcc _((void));
@@ -1256,7 +1256,7 @@ void SetChannels(int setting)
         if (whowas->channellist->IdleKick) whowas->channellist->IdleKick = IdleKick;
 #endif
     }
-    update_all_status();
+    update_all_status(0);
 }
 
 /* Sets auto completion on/off */
@@ -1774,7 +1774,7 @@ void HandleDelayOp(char *stuff)
 void HandleDelayNotify(char *stuff)
 {
     int old_server=from_server;
-    void (*func)()=(void(*)()) HandleUserhost;
+    void (*func)(WhoisStuff *, char *)=HandleUserhost;
 
     if (inSZNotify) inSZNotify++;
     else inSZNotify=2;
@@ -2969,7 +2969,7 @@ int IsIrcNetOperChannel(char *channel)
 }
 
 /* Force redraw of status bars and input prompt */
-void RedrawAll(void) {
+void RedrawAll(int unused) {
     build_status(NULL);
     update_input(UPDATE_ALL);
     refresh_screen(0, NULL);
@@ -3538,7 +3538,7 @@ int IsValidWindow(int server, Window *window)
 }
 
 /* Parse notification level string */
-void SetNotificationLevel(char *command, char *args, char *subargs)
+void SetNotificationLevel(char *args)
 {
 #ifdef HAVE_LIBNOTIFY
     char *tmpstr;

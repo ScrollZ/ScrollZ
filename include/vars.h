@@ -71,7 +71,10 @@ typedef struct
         int     type;                   /* variable types, see below */
         int     integer;                /* int value of variable */
         char    *string;                /* string value of variable */
-        void    (*func) ();             /* function to do every time variable is set */
+/**************************** PATCHED by Flier ******************************/
+        void    (*int_func) (int);      /* function to do every time int/bool/char variable is set */
+        void    (*str_func) (char *);   /* function to do every time string variable is set */
+/****************************************************************************/
         char    int_flags;              /* internal flags to the variable */
         unsigned short  flags;          /* flags for this variable */
 }       IrcVariable;

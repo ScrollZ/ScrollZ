@@ -1563,7 +1563,7 @@ add_ison_to_whois(char *nick, void (*func)(WhoisStuff *, char *, char *))
 
 /**************************** PATCHED by Flier ******************************/
 void
-add_userhost_to_whois(char *nick, void (*func)(void))
+add_userhost_to_whois(char *nick, void (*func)(WhoisStuff *, char *))
 {
 #ifdef HAVE_STDARG_H
 	va_list vlist;

@@ -980,7 +980,7 @@ rite(Window *window, char *str, int show, int redraw, int backscroll, int logged
 					to_window = old_to_window;
 					set_lastlog_msg_level(lastlog_level);
 				}
-				update_all_status();
+				update_all_status(0);
 			}
 		}
 		if (!redraw && !backscroll)

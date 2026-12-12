@@ -79,7 +79,7 @@ add_to_hold_list(Window *window, char *str, int logged)
 	if (window->hold_head)
 		window->hold_head->prev = new;
 	window->hold_head = new;
-	update_all_status();
+	update_all_status(0);
 }
 
 /* remove_from_hold_list: pops the next element off the hold list queue. */
@@ -99,7 +99,7 @@ remove_from_hold_list(Window *window)
 		else
 			window->hold_tail->next = (Hold *) 0;
 		new_free(&crap);
-		update_all_status();
+		update_all_status(0);
 	}
 }
 

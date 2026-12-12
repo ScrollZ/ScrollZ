@@ -547,7 +547,7 @@ got_initial_version(char *line)
 	if (server_list[parsing_server_index].away)
 		send_to_server("AWAY :%s",
 			server_list[parsing_server_index].away);
-	update_all_status();
+	update_all_status(0);
 	do_hook(CONNECT_LIST, "%s %d", get_server_name(parsing_server_index),
 		get_server_port(parsing_server_index));
 }

@@ -98,6 +98,6 @@ void Cquickstat(char *command, char *args, char *subargs)
     }
     Cquick_status((char *) 0,Cqstat);
     windowcmd(NULL,tmpbuf,NULL);
-    update_all_status();
+    update_all_status(0);
 }
 #endif

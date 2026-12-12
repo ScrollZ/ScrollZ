@@ -1175,7 +1175,7 @@ swap_next_window(u_int key, char *ptr)
  		tmp = get_window_by_refnum((u_int)smallest);
 	swap_window(curr_scr_win, tmp);
 	update_all_windows();
-	update_all_status();
+	update_all_status(0);
 	cursor_to_input();
 }
 
@@ -1229,7 +1229,7 @@ swap_previous_window(u_int key, char *ptr)
  		tmp = get_window_by_refnum((u_int)largest);
 	swap_window(curr_scr_win,tmp);
 	update_all_windows();
-	update_all_status();
+	update_all_status(0);
 	cursor_to_input();
 }
 
@@ -1254,7 +1254,7 @@ back_window(u_int key, char *ptr)
 	{
 		swap_window(curr_scr_win, tmp);
 		update_all_windows();
-		update_all_status();
+		update_all_status(0);
 		cursor_to_input();
 	}
 }
@@ -1469,7 +1469,7 @@ window_check_servers(void)
 			}
 		primary_server = prime;
 	}
-	update_all_status();
+	update_all_status(0);
 	cursor_to_input();
 }
 
@@ -1771,7 +1771,7 @@ redraw_all_status(void)
  */
 /*ARGSUSED*/
 void
-update_all_status(void)
+update_all_status(int unused)
 {
 	Window	*window;
 	Screen	*screen;
@@ -1792,14 +1792,14 @@ update_all_status(void)
 
 /*
  * status_update: sets the status_update_flag to whatever flag is.  This also
- * calls update_all_status(), which will update the status line if the flag
+ * calls update_all_status(0), which will update the status line if the flag
  * was true, otherwise it's just ignored 
  */
 void
 status_update(int flag)
 {
 	status_update_flag = flag;
-	update_all_status();
+	update_all_status(0);
 	cursor_to_input();
 }
 
@@ -3211,7 +3211,7 @@ windowcmd(char *command, char *args, char *subargs)
 						wtmp->refnum = window->refnum;
 						window->refnum = i;
 					}
-					update_all_status();
+					update_all_status(0);
 				}
 				else
 					say("Window number must be greater than 1");
@@ -3554,7 +3554,7 @@ window_get_connected(Window *window, char *arg, int narg, char *args)
 	if (!connect_to_server(arg, port_num, nick, group, (new_server_flags & WIN_ALL) ? window->server : -1))
 	{
 		window_set_server((int)window->refnum, from_server, new_server_flags);
-		update_all_status();
+		update_all_status(0);
 	}
 	window_check_servers();
 /**************************** PATCHED by Flier ******************************/

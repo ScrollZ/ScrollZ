@@ -101,7 +101,9 @@ typedef struct window_traverse_stru
 	void	erase_display _((Window *));
 	void	set_scroll _((int));
 	void	set_scroll_lines _((int));
-	void	update_all_status _((void));
+/**************************** PATCHED by Flier ******************************/
+	void	update_all_status _((int));
+/****************************************************************************/
 	void	set_query_nick _((char *));
 	char	*query_nick _((void));
 	void	update_window_status _((Window *, int));
