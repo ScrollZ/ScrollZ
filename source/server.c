@@ -1827,22 +1827,42 @@ login_to_server(int server)
             }
 
             gnutls_init(&server_list[server].session, GNUTLS_CLIENT);
-            gnutls_set_default_priority(server_list[server].session);
 
+            /* Priority selection: honour the user's SSL_PRIORITY_STRING
+             * if set (falling back to the GnuTLS default if it fails to
+             * parse); otherwise use the GnuTLS default priority, which on
+             * modern GnuTLS already excludes SSLv2/SSLv3, anonymous and
+             * export-grade cipher suites. */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;
 
                 err = gnutls_priority_set_direct(server_list[server].session,
                                                  priority, &errpos);
-                if (err != GNUTLS_E_SUCCESS) say("Error setting priority");
+                if (err != GNUTLS_E_SUCCESS) {
+                    say("Error setting SSL priority string, using default: %s",
+                        gnutls_strerror(err));
+                    gnutls_set_default_priority(server_list[server].session);
+                }
+            } else {
+                gnutls_set_default_priority(server_list[server].session);
             }
 
             gnutls_credentials_set(server_list[server].session, GNUTLS_CRD_CERTIFICATE,
                                    server_list[server].xcred);
             gnutls_transport_set_ptr(server_list[server].session,
                                      (gnutls_transport_ptr_t) (long) server_list[server].read);
-            gnutls_handshake(server_list[server].session);
+            err = gnutls_handshake(server_list[server].session);
+            if (err != GNUTLS_E_SUCCESS) {
+                say("SSL handshake failed with %s: %s", server_list[server].name,
+                    gnutls_strerror(err));
+                gnutls_deinit(server_list[server].session);
+                gnutls_certificate_free_credentials(server_list[server].xcred);
+                server_list[server].session = NULL;
+                server_list[server].xcred = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
             err = gnutls_certificate_verify_peers2(server_list[server].session,
                                                    &certstatus);
@@ -1863,13 +1883,33 @@ login_to_server(int server)
                 new_free(&errorstr);
             }
 #elif defined(HAVE_OPENSSL)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            OPENSSL_init_ssl(OPENSSL_INIT_SSL_DEFAULT, NULL);
+#else
             SSLeay_add_ssl_algorithms();
             SSL_load_error_strings();
+#endif
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            server_list[server].ctx = SSL_CTX_new(TLS_client_method());
+#else
             server_list[server].ctx = SSL_CTX_new(SSLv23_client_method());
+#endif
             CHK_NULL(server_list[server].ctx);
+
+            /* Enforce minimum TLS 1.2 */
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+            SSL_CTX_set_min_proto_version(server_list[server].ctx, TLS1_2_VERSION);
+#elif OPENSSL_VERSION_NUMBER >= 0x10000000L
+            SSL_CTX_set_options(server_list[server].ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1);
+#endif
+
             server_list[server].ssl_fd = SSL_new(server_list[server].ctx);
             CHK_NULL(server_list[server].ssl_fd);
 
+            /* Use SSL_VERIFY_NONE so that SSL_connect() succeeds even with
+             * self-signed certs (common for IRC bouncers like ZNC).
+             * Certificate verification is done manually below, controlled
+             * by the SSL_VERIFY_CERTIFICATE setting (default: enabled). */
             SSL_CTX_set_verify(server_list[server].ctx, SSL_VERIFY_NONE, NULL);
             SSL_CTX_set_default_verify_paths(server_list[server].ctx);
             cafile = get_string_var(SSL_CA_FILE_VAR);
@@ -1881,9 +1921,23 @@ login_to_server(int server)
 
             SSL_set_fd(server_list[server].ssl_fd, server_list[server].read);
             err = SSL_connect(server_list[server].ssl_fd);
-            CHK_SSL(err);
+            if (err <= 0) {
+                int ssl_err = SSL_get_error(server_list[server].ssl_fd, err);
+                say("SSL connect failed with %s (error %d)",
+                    server_list[server].name, ssl_err);
+                SSL_free(server_list[server].ssl_fd);
+                server_list[server].ssl_fd = NULL;
+                SSL_CTX_free(server_list[server].ctx);
+                server_list[server].ctx = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            cert = SSL_get1_peer_certificate(server_list[server].ssl_fd);
+#else
             cert = SSL_get_peer_certificate(server_list[server].ssl_fd);
+#endif
             if (cert) {
                 certstatus = SSL_get_verify_result(server_list[server].ssl_fd);
                 if (CheckCertValidityOpenSSL(server_list[server].name,
@@ -1891,6 +1945,7 @@ login_to_server(int server)
                                              cert,
                                              &errorstr)) {
                     if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        X509_free(cert);
                         close_server(server, empty_string);
                         say("Connection closed from %s: %s",
                             server_list[server].name,
@@ -1900,11 +1955,16 @@ login_to_server(int server)
                     }
                 }
                 new_free(&errorstr);
+                X509_free(cert);
             }
 #endif
 
             server_list[server].flags &= ~SSL_CONNECT;
         }
+
+        /* wss://: route the WebSocket's I/O through the TLS session
+	 * before the WebSocket handshake runs. */
+        ws_attach_ssl(server);
 #endif
 /**** WebSocket (IRCv3 ws://) support ******************************
 		 * Complete the WebSocket handshake (RFC 6455) before any IRC
