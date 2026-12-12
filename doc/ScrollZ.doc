@@ -50,6 +50,7 @@
   8.2.  How to connect via bouncer to multiple IRC networks
   8.3.  How to fix terminal size in screen
   8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
+  8.5.  TLS and post-quantum key exchange
 
 
   1.  Introduction
@@ -781,3 +782,26 @@
   - WebSocket connections always use direct mode; the ircio,
     ircflush and wserv helper-process modes are not available for
     WebSocket servers.
+
+  8.5.  TLS and post-quantum key exchange
+
+  ScrollZ enforces a minimum of TLS 1.2 for all TLS connections, both
+  the classic SSL connections (!host prefix) and wss:// WebSocket
+  connections.
+
+  With the OpenSSL backend built against OpenSSL 3.5 or newer, TLS 1.3
+  connections use hybrid post-quantum key exchange by default: the
+  X25519MLKEM768 group (ML-KEM-768 + X25519, RFC 9794) is negotiated
+  automatically, because ScrollZ does not set a group list or a cipher
+  list on its SSL contexts.  This was verified against OpenSSL 3.5.5
+  with tools/pq-tls-test.py.
+
+  TLS 1.2 connections use classical elliptic-curve key exchange
+  (ECDHE) without post-quantum protection.  Post-quantum key exchange
+  is only available in TLS 1.3, which is an inherent limitation of the
+  TLS protocol rather than of ScrollZ; connections that need
+  post-quantum key exchange should use a server that supports
+  TLS 1.3.
+
+  The GnuTLS backend does not currently negotiate post-quantum key
+  exchange (see the ScrollZ project plan, chunk 8b).

@@ -2025,6 +2025,16 @@ login_to_server(int server)
             SSL_CTX_set_options(server_list[server].ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1);
 #endif
 
+            /* Post-quantum posture (Chunk 8a, audit finding S9): no group
+             * list is set on purpose.  OpenSSL >= 3.5 negotiates the
+             * hybrid X25519MLKEM768 group (ML-KEM-768 + X25519,
+             * RFC 9794) by default for TLS 1.3 - verified against
+             * OpenSSL 3.5.5 by tools/pq-tls-test.py.  TLS 1.2 remains
+             * classical ECDHE: post-quantum key exchange is TLS 1.3-only
+             * in TLS, an inherent limitation.  If a future OpenSSL ever
+             * changes the default, add an explicit
+             * SSL_CTX_set1_groups_list() policy here (PQ group first). */
+
             server_list[server].ssl_fd = SSL_new(server_list[server].ctx);
             CHK_NULL(server_list[server].ssl_fd);
 
