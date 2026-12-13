@@ -252,6 +252,7 @@ extern	SGroup	*server_group_list;
 	void	close_all_server _((void));
 	void	disconnectcmd _((char *, char *, char *));
 	void	ctcp_reply_backlog_change _((int));
+	void	ScrollZInfoSSL _((int));
 
 	/* server_list: the list of servers that the user can connect to,etc */
 	extern	Server	*server_list;

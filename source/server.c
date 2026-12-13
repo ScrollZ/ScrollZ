@@ -3707,3 +3707,64 @@ find_server_group_name(int number)
 			return g->name;
 	return empty_string;
 }
+
+/* Report the TLS parameters negotiated for a server connection, so that
+ * /SZINFO can tell the user whether the connection is protected by
+ * post-quantum key exchange.  Prints one or more lines via say().
+ * Does nothing meaningful when the server is not an SSL connection. */
+void ScrollZInfoSSL(int server)
+{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+    if (!CheckServer(server))
+        return;	/* not connected: /SZINFO shows no connection lines */
+    if (!server_list[server].enable_ssl)
+    {
+        say("SSL: not in use for this connection");
+        return;
+    }
+#if defined(HAVE_SSL)
+    if (!server_list[server].session)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = gnutls_group_get_name(
+                              gnutls_group_get(server_list[server].session));
+        const char *cs = gnutls_ciphersuite_get(server_list[server].session);
+        int pq = grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"));
+
+        say("SSL: %s, cipher suite %s",
+            gnutls_protocol_get_name(
+                gnutls_protocol_get_version(server_list[server].session)),
+            cs ? cs : "?");
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            pq ? "post-quantum hybrid (ML-KEM)"
+               : "classical (no post-quantum key exchange)");
+    }
+#elif defined(HAVE_OPENSSL)
+    if (!server_list[server].ssl_fd)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = NULL;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+        if (gnid)
+            grp = SSL_group_to_name(server_list[server].ssl_fd, gnid);
+#endif
+        say("SSL: %s, cipher suite %s",
+            SSL_get_version(server_list[server].ssl_fd),
+            SSL_get_cipher(server_list[server].ssl_fd));
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"))
+                ? "post-quantum hybrid (ML-KEM)"
+                : "classical (no post-quantum key exchange)");
+#endif
+    }
+#endif
+#endif
+}
