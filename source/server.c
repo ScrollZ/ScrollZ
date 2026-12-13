@@ -1003,6 +1003,26 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
 		*name = savename;
 }
 
+/**** WebSocket (IRCv3) input sanitisation (tbrplan.md chunk 10b) ****
+ * Server names must never contain control characters: a CR or LF
+ * embedded in a name could be injected into the WebSocket request
+ * line / Host: header (ws://, wss:// connections) or into any other
+ * outbound protocol line.  Checked at parse time (/server, the
+ * server list, IRCSERVER) so bad names can never get that far.
+ **********************************************************************/
+static int
+server_name_has_ctrl(const char *name)
+{
+	const char *p;
+
+	if (!name)
+		return 0;
+	for (p = name; *p; p++)
+		if ((unsigned char) *p < 0x20 || (unsigned char) *p == 0x7f)
+			return 1;
+	return 0;
+}
+
 /*
  * build_server_list: given a whitespace separated list of server names this
  * builds a list of those servers using add_to_server_list().  Since
@@ -1076,6 +1096,14 @@ build_server_list(char *servers)
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 				is_wss = 1;
 #endif
+			}
+/****************************************************************************/
+/**** tbrplan.md chunk 10b: reject control characters in the name
+	 * (do not echo it back - that would re-inject the CR/LF) ****/
+			if (server_name_has_ctrl(host))
+			{
+				say("SERVER: server list entry rejected (invalid characters)");
+				continue;
 			}
 /****************************************************************************/
 			parse_server_info(&host, &port, &password, &nick, &group);
@@ -2577,6 +2605,19 @@ servercmd(char *command, char *args, char *subargs)
 			say("SERVER: wss:// (WebSocket over TLS) requires a build with SSL support");
 			return;
 #endif
+		}
+/****************************************************************************/
+/**** tbrplan.md chunk 10b: reject control characters in the server name
+	 * before it is parsed or stored (CR/LF injection into the
+	 * WebSocket request line / Host: header on ws://, wss://). ****/
+		if (server_name_has_ctrl(server))
+		{
+			say("SERVER: server name contains invalid characters");
+			WSconnect = 0;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			WSSconnect = 0;
+#endif
+			return;
 		}
 /****************************************************************************/
 

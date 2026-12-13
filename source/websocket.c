@@ -357,23 +357,14 @@ int ws_client_handshake(WebSocket *ws, const char *host, int port)
         }
     }
 
-    /* status line must be "HTTP/1.x 101 ..." */
-    {
-        size_t p = 5;
-
-        if (hdr_end < 12 || memcmp(ws->rxbuf, "HTTP/", 5)) {
-            say("WebSocket: server rejected the upgrade (not an HTTP response)");
-            ws->state = WS_STATE_CLOSED;
-            return -1;
-        }
-        /* skip the version token, then require the 3-digit code to be 101 */
-        while (p < hdr_end && ws->rxbuf[p] != ' ' && ws->rxbuf[p] != '\r')
-            p++;
-        if (p + 4 > hdr_end || memcmp(ws->rxbuf + p + 1, "101", 3)) {
-            say("WebSocket: server rejected the upgrade (not a 101 response)");
-            ws->state = WS_STATE_CLOSED;
-            return -1;
-        }
+    /* status line must be exactly "HTTP/1.1 101 " (tbrplan.md chunk
+       10b: RFC 6455 4.1 requires the same version and the 101 code
+       followed by SP + reason phrase; loose matching used to accept
+       e.g. "1010") */
+    if (hdr_end < 13 || memcmp(ws->rxbuf, "HTTP/1.1 101 ", 13)) {
+        say("WebSocket: server rejected the upgrade (not a 'HTTP/1.1 101' response)");
+        ws->state = WS_STATE_CLOSED;
+        return -1;
     }
 
     /* RFC 6455 4.1: a 101 response must also carry
