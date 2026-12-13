@@ -409,6 +409,90 @@ static void OverWrite(char **fullname, DCC_list *Client)
         malloc_strcat(&(Client->description),"_");
     }
 }
+
+/****************************************************************************
+ * Audit S6 hardening (tbrplan.md chunk 10a): remote-supplied DCC filenames
+ * must never escape the Cdcc download directory.
+ */
+
+#define DCC_FILENAME_MAX 200
+
+/*
+ * dcc_sanitize_filename: keep only the final path component of a
+ * remote-supplied DCC filename ('/' or '\\' separators - the latter from
+ * Windows-style senders), reject empty, overlong, or control-character
+ * names, and guard leading dots (".", "..", hidden files) by replacing
+ * the first character with '_'.  Returns a new_malloc'd copy, or NULL
+ * if the name is unusable (with a printable reason in why).
+ */
+static char *
+dcc_sanitize_filename(const char *name, char *why, size_t whylen)
+{
+	const char *base;
+	const char *p;
+	size_t len;
+	char *out;
+
+	if (!name || !*name)
+	{
+		snprintf(why, whylen, "empty filename");
+		return NULL;
+	}
+	for (base = name, p = name; *p; p++)
+		if (*p == '/' || *p == '\\')
+			base = p + 1;
+	len = strlen(base);
+	if (!len)
+	{
+		snprintf(why, whylen, "empty filename");
+		return NULL;
+	}
+	if (len > DCC_FILENAME_MAX)
+	{
+		snprintf(why, whylen, "filename too long (max %d characters)", DCC_FILENAME_MAX);
+		return NULL;
+	}
+	for (p = base; *p; p++)
+		if ((unsigned char) *p < 0x20 || (unsigned char) *p == 0x7f)
+		{
+			snprintf(why, whylen, "filename contains control characters");
+			return NULL;
+		}
+	out = new_malloc(len + 1);
+	if ('.' == *base)
+	{
+		out[0] = '_';
+		memcpy(out + 1, base, len);
+	}
+	else
+		memcpy(out, base, len + 1);
+	return out;
+}
+
+/*
+ * dcc_path_ok: final safety net - the fully constructed download path
+ * must stay inside CdccDlDir (or the current directory when no download
+ * directory is set): no extra path components, no tilde expansion.
+ */
+static int
+dcc_path_ok(const char *fullname)
+{
+	if (!fullname || !*fullname)
+		return 0;
+	if (CdccDlDir)
+	{
+		size_t dlen = strlen(CdccDlDir);
+
+		if (strncmp(fullname, CdccDlDir, dlen) != 0)
+			return 0;
+		fullname += dlen;
+		while ('/' == *fullname)
+			fullname++;
+	}
+	if ('~' == *fullname || strchr(fullname, '/'))
+		return 0;
+	return 1;
+}
 /****************************************************************************/
 
 /*
@@ -1564,6 +1648,12 @@ dcc_getfile(char *args)
         new_free(&fullname1);
         for (nospaces=fullname;nospaces && *nospaces;nospaces++)
             if (*nospaces==' ') *nospaces='_';
+        if (!dcc_path_ok(fullname))
+        {
+                say("DCC GET: invalid filename (%s) from %s - refused", Client->description, user);
+                new_free(&fullname);
+                return;
+        }
         OverWrite(&fullname,Client);
 /****************************************************************************/
 
@@ -1742,6 +1832,12 @@ dcc_regetfile(char *args)
         }
         malloc_strcat(&fullname, fullname1);
         new_free(&fullname1);
+        if (!dcc_path_ok(fullname))
+        {
+                say("DCC REGET: invalid filename (%s) from %s - refused", Client->description, user);
+                new_free(&fullname);
+                return;
+        }
 /****************************************************************************/
 
         Client->file = open(fullname, O_BINARY | O_WRONLY | O_CREAT, 0644);
@@ -1784,7 +1880,8 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 {
 	DCC_list	*Client;
 	int	CType;
-	char	*c;
+	char	*safename = (char *) 0;
+	char	whybuf[128];
 	u_long	TempLong;
 	unsigned	TempInt;
 	int	do_auto = 0;	/* used in dcc chat collisions */
@@ -1806,16 +1903,23 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 /****************************************************************************/
 
  	lastlog_level = set_lastlog_msg_level(LOG_DCC);
-	if (0 != (c = rindex(description, '/')))
-		description = c + 1;
-	if ('.' == *description)
-		*description = '_';
 	if (size && *size)
 		filesize = atoi(size);
 	else
 		filesize = 0;
 	malloc_strcpy(&cmd, type);
 	upper(cmd);
+/**************************** AUDIT S6 ******************************/
+	/* Sanitize the remote-supplied filename before any use (offer
+	 * listing, RESUME stat checks, CheckAutoGet/auto-get) so that it
+	 * can never contain path components or traversal dots. */
+	if (!(safename = dcc_sanitize_filename(description, whybuf, sizeof(whybuf))))
+	{
+		say("DCC %s request from %s rejected: %s", type, user, whybuf);
+		goto out;
+	}
+	description = safename;
+/****************************************************************************/
 	if (!strcmp(cmd, "CHAT"))
 		CType = DCC_CHAT;
 #ifndef  DAEMON_UID
@@ -1889,8 +1993,31 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                 goto out;
 	}
 	Client->flags |= DCC_OFFER;
-	sscanf(address, "%lu", &TempLong);
-	Client->remote.s_addr = htonl(TempLong);
+	/* Resolve the offered DCC address (dotted-quad or hostname).
+	 * Formerly sscanf(address, "%lu", &TempLong) + htonl(), which
+	 * truncated a dotted-quad address to its first octet, so every
+	 * incoming DCC offer dialed a mangled address (0.0.0.<first
+	 * octet>) and transfers could never connect.  Found while
+	 * building the chunk 10a DCC path-traversal harness; the same
+	 * code exists in upstream ScrollZ. */
+	TempLong = 0;
+	if (address && *address)
+	{
+		if ((Client->remote.s_addr = inet_addr(address)) != (in_addr_t) -1)
+			TempLong = 1;
+		else
+		{
+			struct hostent *hp = gethostbyname(address);
+			if (hp && hp->h_addrtype == AF_INET &&
+			    hp->h_length == (int) sizeof(Client->remote.s_addr) &&
+			    hp->h_addr_list[0])
+			{
+				bcopy(hp->h_addr_list[0], (char *) &Client->remote.s_addr,
+				      sizeof(Client->remote.s_addr));
+				TempLong = 1;
+			}
+		}
+	}
 	sscanf(port, "%u", &TempInt);
 	Client->remport = TempInt;
 /**************************** PATCHED by Flier ******************************/
@@ -1921,6 +2048,9 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 	}
 	if ((u_long) 0 == TempLong || 0 == Client->remport)
 	{
+		if (0 == TempLong)
+			say("DCC %s (%s) request from %s rejected [unresolvable address]",
+			    type, description, user);
 		dcc_erase(Client);
                 goto out;
 	}
@@ -2088,6 +2218,7 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 out:
  	set_lastlog_msg_level(lastlog_level);
 	new_free(&cmd);
+	new_free(&safename);
 }
 
 static	void

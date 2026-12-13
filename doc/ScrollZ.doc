@@ -51,6 +51,7 @@
   8.3.  How to fix terminal size in screen
   8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
   8.5.  TLS and post-quantum key exchange
+  8.6.  DCC/CDCC trust model and security notes
 
 
   1.  Introduction
@@ -816,3 +817,36 @@
   supports hybrid ML-KEM key exchange; ScrollZ will revisit when such
   a release exists.  Until then, the OpenSSL backend is the
   post-quantum-capable one.
+
+  8.6.  DCC/CDCC trust model and security notes
+
+  DCC in ScrollZ (and in IRC in general) has no cryptographic
+  authentication: a DCC SEND/CHAT offer is identified only by the
+  sending nickname.  This has two consequences you should know about:
+
+  1.  Nickname-spoofed offers.  Anyone who can send you a CTCP DCC
+      query can claim to be any nickname, including a friend's.  The
+      'fake DCC handshake' warning (controlled by '/cdcc warning')
+      compares the address in the offer with the address of the
+      userhost the offer came from, but it is only a heuristic - it
+      catches obvious mismatches, not a determined attacker.
+
+  2.  Auto-accept trust.  With '/cdcc autoget on', offers are accepted
+      automatically.  For DCC CHAT, an offer from a nick that matches a
+      friend entry ('/friend') or carries the FLCDCC privilege is
+      accepted and connected to without any further confirmation -
+      this match is by nickname only, so it is spoofable.  Only enable
+      autoget (especially for CHAT) if you understand this trade-off;
+      '/cdcc secure on' and the FLCDCC privilege list reduce the
+      exposure but do not remove it.
+
+  File storage hardening (since the December 2026 audit): filenames in
+  incoming DCC offers are sanitized before use - directory components
+  are stripped (only the final name component is kept), empty or
+  control-character names are rejected, overlong names are rejected,
+  and leading dots are defused ('.bashrc' becomes '_bashrc').  The
+  final download path is additionally verified to stay inside the
+  configured download directory ('/cdcc dldir') before the file is
+  opened, so a malicious offer cannot write outside that directory.
+  Received files are created with mode 0644 and are NOT made executable;
+  still, treat received files as untrusted content.
