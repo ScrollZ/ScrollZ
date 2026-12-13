@@ -2032,16 +2032,38 @@ login_to_server(int server)
 #if defined(HAVE_SSL)
             gnutls_certificate_allocate_credentials(&server_list[server].xcred);
 
+            /* Parity with the OpenSSL backend, which calls
+             * SSL_CTX_set_default_verify_paths() unconditionally: load
+             * the system trust store (via p11-kit on most distros) so
+             * verification works out of the box.  Without this the
+             * anchor list was empty unless SSL_CA_FILE was set, and
+             * every peer certificate failed with GNUTLS_CERT_INVALID /
+             * GNUTLS_CERT_SIGNER_NOT_FOUND.  A failure here is only a
+             * warning: a distro GnuTLS built without system-trust
+             * support still works if SSL_CA_FILE is configured.
+             *
+             * NOTE: gnutls_certificate_set_x509_*() return the number
+             * of certificates processed on success (possibly 0 if the
+             * source held none) and only a *negative* code on error -
+             * comparing against GNUTLS_E_SUCCESS would treat every
+             * successful load as a failure. */
+            err = gnutls_certificate_set_x509_system_trust(server_list[server].xcred);
+            if (err < 0)
+                say("SSL: warning: cannot load system trust store: %s",
+                    gnutls_strerror(err));
+
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
                 err = gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
                                                             cafile,
                                                             GNUTLS_X509_FMT_PEM);
-                if (err != GNUTLS_E_SUCCESS) {
+                if (err <= 0) {
                     /* Chunk 7a: fail closed - the configured CA bundle
-                     * could not be loaded, so the peer certificate cannot
-                     * be verified against it.  Previously the return value
-                     * was ignored and the connection proceeded. */
+                     * could not be loaded (negative = load error, 0 =
+                     * the file contained no certificates), so the peer
+                     * certificate cannot be verified against it.
+                     * Previously the return value was ignored and the
+                     * connection proceeded. */
                     say("SSL: cannot load CA file %s: %s", cafile,
                         gnutls_strerror(err));
                     if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
