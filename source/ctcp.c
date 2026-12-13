@@ -1817,6 +1817,12 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 /**************************** PATCHED by Flier *****************************/
         int     isitme;
         char    tmpbuf1[mybufsize/32];
+ /**** PATCHED (static analysis, Chunk 10c) ****
+	 * `buf` used to be declared inside the PING branch below, but `args`
+	 * keeps pointing at it after that block ends (use-after-scope).
+	 * Move it to function scope so it stays alive for the whole function.
+	 ***************************************************************/
+        char    buf[mybufsize/16];
 #ifdef WANTANSI
         char    cnbuf[COLORIZED_NICK_LEN];
 #endif
@@ -1876,7 +1882,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 				   (long) timediff, (timediff == 1) ? "" : "s");
 				args = buf;*/
                                 char *tmpstr=(char *) 0;
-				char buf[mybufsize/16];
+				/* `buf` now declared at function scope (Chunk 10c fix) */
                                 struct timeval timeofday;
 
                                 gettimeofday(&timeofday,NULL);

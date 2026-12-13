@@ -433,11 +433,12 @@ update_clock(char *buf, size_t len, int flag)
 		from_server = primary_server;
 		snprintf(CP(time_str), sizeof time_str, "%02d:%02d%s",
 		    time_val->tm_hour, time_val->tm_min, merid);
-		if (buf)
-		{
-			strncpy(buf, time_str, len - 1);
-			buf[len - 1] = '\0';
-		}
+		/* PATCHED (static analysis, Chunk 10c): snprintf instead of
+		 * strncpy(buf, time_str, len - 1) -- the old form over-read
+		 * time_str when len > sizeof(time_str) and wrapped to
+		 * SIZE_MAX when len == 0. */
+		if (buf && len)
+			snprintf(buf, len, "%s", time_str);
 		if (tmp_min != min || tmp_hour != hour)
 		{
 			hour = tmp_hour;
@@ -448,11 +449,9 @@ update_clock(char *buf, size_t len, int flag)
 		from_server = server;
 		flag = GET_TIME;
 	}
-	if (buf)
-	{
-		strncpy(buf, time_str, len - 1);
-		buf[len - 1] = '\0';
-	}
+	/* PATCHED (Chunk 10c): snprintf, see the GET_TIME block above */
+	if (buf && len)
+		snprintf(buf, len, "%s", time_str);
 	if (flag == GET_TIME)
 		return(buf ? buf : time_str);
 	else

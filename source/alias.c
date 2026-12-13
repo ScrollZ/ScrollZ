@@ -2881,6 +2881,12 @@ function_strip(u_char *input)
 	char	*cp, *dp;
 	size_t len = 0;
 
+ /**** PATCHED (static analysis, Chunk 10c): initialise `result` so the
+  * malloc_strcpy() below cannot read an uninitialised pointer when
+  * next_arg() fails or input is NULL. */
+	tmpbuf[0] = '\0';
+	result = tmpbuf;
+
 	if ((chars = next_arg((char *) input, (char **) &input)) && input)
 	{
 		len = strlen((char *) input);
@@ -4150,7 +4156,9 @@ u_char *function_strlen(u_char *input)
     char locbuf[2*mybufsize];
 
     if (input && *input) {
-        snprintf(locbuf,sizeof(locbuf),"%d",strlen(input));
+        /* PATCHED (static analysis, Chunk 10c): strlen() returns size_t,
+         * not int; %d was a varargs type mismatch. */
+        snprintf(locbuf,sizeof(locbuf),"%lu",(unsigned long) strlen(input));
         malloc_strcpy((char **) &result,locbuf);
     }
     else malloc_strcpy((char **) &result,"0");

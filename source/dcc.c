@@ -2244,6 +2244,19 @@ process_incoming_chat(DCC_list *Client)
 		sra = sizeof(struct sockaddr_in);
 		Client->write = accept(Client->read, (struct sockaddr *)
 			&remaddr, &sra);
+/**************************** PATCHED (static analysis, Chunk 10c) *****/
+		/* Check accept(): on failure remaddr was never filled in and
+		 * Client->write is -1, so bail out before either is used. */
+		if (Client->write < 0)
+		{
+			new_close(Client->read);
+			Client->read = Client->write = -1;
+			Client->flags &= ~DCC_WAIT;
+			Client->flags |= DCC_DELETE;
+			say("DCC CHAT accept failed for %s: %s", Client->user, strerror(errno));
+			goto out;
+		}
+/****************************************************************************/
 #if defined(ESIX)
 		mark_socket(Client->write);
 #endif
@@ -2303,7 +2316,11 @@ process_incoming_chat(DCC_list *Client)
 		*tmpuser = '=';
  		strmcpy(tmpuser+1, Client->user, IRCD_BUFFER_SIZE-2);
 		s = do_ctcp(tmpuser, nickname, tmp);
- 		s[strlen(s) - 1] = '\0';	/* remove newline */
+ /**************************** PATCHED (static analysis, Chunk 10c) *****/
+		/* Check for NULL (and empty) before dereferencing s. */
+		if (s && *s)
+			s[strlen(s) - 1] = '\0';	/* remove newline */
+/****************************************************************************/
 		if (s && *s)
 		{
  			s[BIG_BUFFER_SIZE/2-1] = '\0';	/* XXX XXX: stop dcc long messages, stupid but "safe"? */
@@ -2361,6 +2378,17 @@ process_incoming_listen(DCC_list *Client)
 	sra = sizeof(struct sockaddr_in);
 	new_socket = accept(Client->read, (struct sockaddr *) &remaddr,
 			     &sra);
+/**************************** PATCHED (static analysis, Chunk 10c) *****/
+	/* Check accept(): on failure remaddr was never filled in. */
+	if (new_socket < 0)
+	{
+		say("DCC RAW accept failed for %s: %s", Client->user, strerror(errno));
+		new_close(Client->read);
+		Client->read = Client->write = -1;
+		Client->flags |= DCC_DELETE;
+		return;
+	}
+/****************************************************************************/
 	if (0 != (hp = gethostbyaddr((char *)&remaddr.sin_addr,
 	    sizeof(remaddr.sin_addr), remaddr.sin_family)))
 		Name = hp->h_name;
@@ -2541,6 +2569,11 @@ process_outgoing_file(DCC_list *Client)
         unsigned char packet[50];
         struct transfer_struct *received, orders;
 /****************************************************************************/
+ /**************************** PATCHED (static analysis, Chunk 10c) *****/
+	/* Zero `orders` so that, should the RESEND packet fail to arrive, we
+	 * never lseek() to a garbage offset. */
+	memset(&orders, 0, sizeof(orders));
+/****************************************************************************/
 
  	save_message_from();
  	message_from(Client->user, LOG_DCC);
@@ -2549,12 +2582,28 @@ process_outgoing_file(DCC_list *Client)
 		sra = sizeof(struct sockaddr_in);
 		Client->write = accept(Client->read,
 				(struct sockaddr *) &remaddr, &sra);
+/**************************** PATCHED (static analysis, Chunk 10c) *****/
+		/* Check accept(): on failure remaddr was never filled in and
+		 * recv() below would read from fd -1. */
+		if (Client->write < 0)
+		{
+			new_close(Client->read);
+			Client->read = Client->write = -1;
+			Client->flags &= ~DCC_WAIT;
+			Client->flags |= DCC_DELETE;
+			say("DCC SEND accept failed for %s: %s", Client->user, strerror(errno));
+			goto out;
+		}
+/****************************************************************************/
 #if defined(ESIX)
 		mark_socket(Client->write);
 #endif
 /**************************** Patched by Flier ******************************/
                 if ((Client->flags&DCC_TYPES)==DCC_RESENDOFFER) {
-                    recv(Client->write, packet, sizeof(struct transfer_struct), 0);
+                    /* PATCHED (static analysis, Chunk 10c): only trust the
+                     * packet when recv() delivered a complete struct. */
+                    if (recv(Client->write, packet, sizeof(struct transfer_struct), 0)
+                        == (ssize_t) sizeof(struct transfer_struct)) {
                     received=(struct transfer_struct *) packet;
                     if (byteordertest()!=received->byteorder) {
                         /* the packet sender orders bytes differently than us,
@@ -2570,6 +2619,9 @@ process_outgoing_file(DCC_list *Client)
                     }
                     else memcpy(&orders,packet,sizeof(struct transfer_struct));
                     if (orders.packet_id != DCC_PACKETID)
+                        say("DCC REGET packet is invalid!");
+                    }
+                    else
                         say("DCC REGET packet is invalid!");
                 }
 /****************************************************************************/

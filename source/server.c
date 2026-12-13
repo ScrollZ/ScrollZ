@@ -1299,12 +1299,23 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	oper_command = 0;
 	write_des[0] = -1;
 	write_des[1] = -1;
+	/* PATCHED (static analysis, Chunk 10c): pre-initialise the second
+	 * pipe's fds so the failure cleanup below can never close junk. */
+	read_des[0] = -1;
+	read_des[1] = -1;
 	if (pipe(write_des) || pipe(read_des))
 	{
 		if (write_des[0] != -1)
 		{
 			new_close(write_des[0]);
 			new_close(write_des[1]);
+		}
+		/* PATCHED (static analysis, Chunk 10c): close the partially
+		 * created read pipe too (fd leak). */
+		if (read_des[0] != -1)
+		{
+			new_close(read_des[0]);
+			new_close(read_des[1]);
 		}
 		say("Couldn't start new process: %s", strerror(errno));
 		return (connect_to_server_direct(server_name, port, nick, group));
@@ -1313,6 +1324,12 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	{
 	case -1:
 		say("Couldn't start new process: %s\n", strerror(errno));
+		/* PATCHED (static analysis, Chunk 10c): don't leak the four
+		 * pipe fds when fork() fails. */
+		new_close(read_des[0]);
+		new_close(read_des[1]);
+		new_close(write_des[0]);
+		new_close(write_des[1]);
 		return (-1);
 	case 0:
 		(void) MY_SIGNAL(SIGINT, (sigfunc *)SIG_IGN, 0);
@@ -1339,7 +1356,13 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	if ((c == 0) || ((c = atoi(buffer)) != 0))
 	{
 		if (c == -5)
+		{
+			/* PATCHED (static analysis, Chunk 10c): close the pipe fds
+			 * before handing over to the direct connector (fd leak). */
+			new_close(read_des[0]);
+			new_close(write_des[1]);
 			return (connect_to_server_direct(server_name, port, nick, group));
+		}
 		else
 		{
 			char *ptr;
@@ -3244,11 +3267,6 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	int	des;
 	size_t	len;
 	int	server = from_server;
-#ifdef HAVE_STDARG_H
-	va_list vlist;
-
-	va_start(vlist, format);
-#endif
 
 	if (in_send_to_server)
 		return;
@@ -3261,8 +3279,15 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	{
 		server_list[server].sent = 1;
 #ifdef HAVE_STDARG_H
-		vsnprintf(buf, sizeof lbuf, format, vlist);
-		va_end(vlist);
+ /**** PATCHED (static analysis, Chunk 10c): confine va_start/va_end to
+	 * the block that needs them, so no exit path leaks the va_list. */
+		{
+			va_list vlist;
+
+			va_start(vlist, format);
+			vsnprintf(buf, sizeof lbuf, format, vlist);
+			va_end(vlist);
+		}
 #else
 
 		snprintf(buf, sizeof lbuf, format, arg1, arg2, arg3, arg4, arg5,
@@ -3298,6 +3323,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!gnutls_transport_get_ptr(server_list[server].session)) {
                                 say("SSL write error - ssl socket");
+				/* PATCHED (Chunk 10c): clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = gnutls_record_send(server_list[server].session,
@@ -3310,6 +3338,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!server_list[server].ssl_fd) {
                                 say("SSL write error - ssl socket = 0");
+				/* PATCHED (Chunk 10c): clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = SSL_write(server_list[server].ssl_fd, lbuf, len);
@@ -3347,11 +3378,24 @@ connect_to_unix(int port, char *path)
 	int	    sock;
 
 	sock = socket(AF_UNIX, SOCK_STREAM, 0);
+	/* PATCHED (static analysis, Chunk 10c): socket() can fail; using the
+	 * -1 return value in connect() is pointless, so bail out early. */
+	if (sock < 0)
+		return -1;
 
 	un.sun_family = AF_UNIX;
-	snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port);
+	/* PATCHED (static analysis, Chunk 10c): sun_path is sized from the
+	 * *formatted* name (truncated to 100 chars), so the sockaddr length
+	 * must match what snprintf() actually wrote -- strlen(path)+2 can
+	 * run past the end of un.sun_path for long paths. */
+	if (snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port)
+	    >= (int) sizeof(un.sun_path))
+	{
+		new_close(sock);
+		return -1;
+	}
 
- 	if (connect(sock, (struct sockaddr *)&un, (int)strlen(path)+2) == -1)
+ 	if (connect(sock, (struct sockaddr *)&un, (int) sizeof(un.sun_family) + strlen(un.sun_path) + 1) == -1)
 	{
 		new_close(sock);
 		return -1;

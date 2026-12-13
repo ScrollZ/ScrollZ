@@ -1568,7 +1568,10 @@ split_up_line(char *str)
 #ifdef WANTANSI
         int     ansi_count;
 #endif /* WANTANSI */
-        int     word_break_col;
+/**** PATCHED (static analysis, Chunk 10c): word_break_col is only set on
+ * some paths; it is read unconditionally at the word-wrap check, so give
+ * it a defined initial value. */
+        int     word_break_col = 0;
 /****************************************************************************/
 		
 	size_t	len;

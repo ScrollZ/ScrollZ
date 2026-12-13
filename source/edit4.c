@@ -3185,6 +3185,10 @@ char *PickSignOff(void)
             if (count==number) break;
         }
         fclose(fp);
+        /* PATCHED (static analysis, Chunk 10c): pointer stays NULL if the
+         * file had fewer lines than requested; don't dereference it. */
+        if (!pointer)
+            return (NULL);
         while (isspace(*pointer)) pointer++;
         strmcpy(tmpbuf3,pointer,mybufsize/2);
         return(tmpbuf3);
@@ -3214,6 +3218,10 @@ char *PickScatterKick(int number)
             if (count==number) break;
         }
         fclose(fp);
+        /* PATCHED (static analysis, Chunk 10c): same NULL-pointer guard
+         * as PickSignOff() above. */
+        if (!pointer)
+            return (NULL);
         while (isspace(*pointer)) pointer++;
         return(pointer);
     }
@@ -3322,7 +3330,10 @@ void LLook(char *command, char *args, char *subargs)
             filename=new_next_arg(args,&args);
             if (filename && *filename) {
                 filepath=OpenCreateFile(filename,1);
-                unlink(filepath);
+                /* PATCHED (static analysis, Chunk 10c): check filepath
+                 * before unlink() dereferenced it. */
+                if (filepath)
+                    unlink(filepath);
                 if (filepath && (fp=fopen(filepath,"w"))) {
                     for (tmpsplit=splitlist;tmpsplit;tmpsplit=tmpsplit->next) {
                         fprintf(fp,"%s\n",tmpsplit->servers);
