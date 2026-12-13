@@ -2178,6 +2178,23 @@ login_to_server(int server)
             } else {
                 new_free(&errorstr);
             }
+
+            /* Report the negotiated TLS parameters - in particular the
+             * key exchange group - so the user can see what was actually
+             * used, e.g. whether a post-quantum hybrid group
+             * (X25519-MLKEM768 etc., opt-in via SSL_PRIORITY_STRING,
+             * see Chunk 8b note above) was negotiated or only classical
+             * ECDHE.  One line per connection, mirroring the notice
+             * UnrealIRCd sends server-side (src/modules/nick.c). */
+            {
+                const char *grp = gnutls_group_get_name(
+                                      gnutls_group_get(server_list[server].session));
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    gnutls_protocol_get_name(
+                        gnutls_protocol_get_version(server_list[server].session)),
+                    grp ? grp : "?");
+            }
 #elif defined(HAVE_OPENSSL)
 #if OPENSSL_VERSION_NUMBER >= 0x10100000L
             OPENSSL_init_ssl(OPENSSL_INIT_SSL_DEFAULT, NULL);
@@ -2297,6 +2314,27 @@ login_to_server(int server)
                 new_free(&errorstr);
                 X509_free(cert);
             }
+
+            /* Report the negotiated TLS parameters (GnuTLS counterpart
+             * above).  SSL_get_negotiated_group()/SSL_group_to_name()
+             * are OpenSSL 3.0+; hybrid PQ group names such as
+             * X25519MLKEM768 are dynamically allocated NIDs, so the
+             * name lookup must go through SSL_group_to_name(). */
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            {
+                int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+                const char *grp = gnid ?
+                    SSL_group_to_name(server_list[server].ssl_fd, gnid) : NULL;
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    SSL_get_version(server_list[server].ssl_fd),
+                    grp ? grp : "?");
+            }
+#else
+            say("SSL: connected to %s with %s",
+                server_list[server].name,
+                SSL_get_version(server_list[server].ssl_fd));
+#endif
 #endif
 
             server_list[server].flags &= ~SSL_CONNECT;
