@@ -2081,17 +2081,22 @@ login_to_server(int server)
 
             /* Priority selection: honour the user's SSL_PRIORITY_STRING
              * if set (falling back to the GnuTLS default if it fails to
-             * parse); otherwise use the GnuTLS default priority, which on
-             * modern GnuTLS already excludes SSLv2/SSLv3, anonymous and
-             * export-grade cipher suites.
+             * parse).  If unset, default to the post-quantum priority
+             * string below, silently falling back to the GnuTLS default
+             * when it cannot be parsed.
              *
-             * Post-quantum posture (Chunk 8b, audit item S9, updated
-             * Chunk 10d 2026-12-13):
-             *   - The effective default priority is GnuTLS's built-in
-             *     string NORMAL:-VERS-ALL:+VERS-TLS1.3:+VERS-TLS1.2:
-             *     +VERS-DTLS1.2:%PROFILE_MEDIUM (TLS 1.3/1.2/DTLS 1.2
-             *     only; no ANON/EXP/NULL/RC4/3DES/MD5 suites), so the
-             *     baseline is modern - but classical KX only.
+             * Post-quantum posture (Chunk 8b, audit item S9; updated
+             * 2026-12-13 - PQ is now the out-of-the-box default where
+             * the backend supports it):
+             *   - Default (unset) SSL_PRIORITY_STRING tries
+             *     "NORMAL:+GROUP-X25519-MLKEM768": GnuTLS's modern
+             *     baseline (TLS 1.3/1.2 only; no ANON/EXP/NULL/RC4/
+             *     3DES/MD5 suites) plus the X25519-MLKEM768 hybrid
+             *     key-exchange group.  If the parse fails - i.e. this
+             *     libgnutls was built without leancrypto and has no
+             *     hybrid ML-KEM groups - we fall back to the plain
+             *     GnuTLS default priority with no message, since that
+             *     is an expected configuration, not a user error.
              *   - PQ KX depends on how libgnutls was built.  GnuTLS
              *     >= 3.8.9 configured with --with-leancrypto exposes
              *     hybrid ML-KEM groups (GROUP-X25519-MLKEM768,
@@ -2101,21 +2106,17 @@ login_to_server(int server)
              *     - their ML-DSA support covers PQ signatures only
              *     (measured 2026-12-12 against a distro 3.8.12: an
              *     OpenSSL 3.5.5 server offering X25519MLKEM768
-             *     negotiated classical ECDHE-SECP256R1).
-             *   - On a leancrypto-enabled build the hybrid groups are
-             *     NOT default-on; a user opts in via SSL_PRIORITY_STRING,
-             *     e.g. "NORMAL:+GROUP-X25519-MLKEM768" (a bare
-             *     GROUP-... token at the start of the priority string
-             *     is a syntax error - the +GROUP- form is required).
-             *     Verified end-to-end through ScrollZ with
-             *     tools/pq-gnutls-test.py (PQ-only server: default
-             *     priority fails, the above priority string completes).
-             * Decision: keep the GnuTLS default priority (classical
-             * KX) as the out-of-the-box behaviour - no change in
-             * ScrollZ code; PQ is a documented opt-in (see
-             * doc/ScrollZ.doc section 8.5).  On builds without
-             * leancrypto the OpenSSL backend is the PQ-capable one
-             * (see the OpenSSL block below). */
+             *     negotiated classical ECDHE-SECP256R1).  On such a
+             *     build this code degrades to the classical default.
+             *   - A bare GROUP-... token at the start of a GnuTLS
+             *     priority string is a syntax error - the +GROUP-
+             *     form is required.
+             *   - The OpenSSL backend already matches this posture:
+             *     OpenSSL >= 3.5 enables the X25519MLKEM768 hybrid by
+             *     default (see the OpenSSL block below).
+             * Negotiated results remain visible via the
+             * "SSL: connected ... (group ...)" line after the
+             * handshake (see doc/ScrollZ.doc section 8.5). */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;
@@ -2127,7 +2128,11 @@ login_to_server(int server)
                         gnutls_strerror(err));
                     gnutls_set_default_priority(server_list[server].session);
                 }
-            } else {
+            } else if (gnutls_priority_set_direct(server_list[server].session,
+                        "NORMAL:+GROUP-X25519-MLKEM768", NULL)
+                       != GNUTLS_E_SUCCESS) {
+                /* libgnutls has no hybrid ML-KEM group (no leancrypto):
+                 * expected, fall back to the classical default. */
                 gnutls_set_default_priority(server_list[server].session);
             }
 
@@ -2181,11 +2186,12 @@ login_to_server(int server)
 
             /* Report the negotiated TLS parameters - in particular the
              * key exchange group - so the user can see what was actually
-             * used, e.g. whether a post-quantum hybrid group
-             * (X25519-MLKEM768 etc., opt-in via SSL_PRIORITY_STRING,
-             * see Chunk 8b note above) was negotiated or only classical
-             * ECDHE.  One line per connection, mirroring the notice
-             * UnrealIRCd sends server-side (src/modules/nick.c). */
+             * used, e.g. whether the default post-quantum hybrid group
+             * (X25519-MLKEM768, see the priority-selection note above)
+             * was negotiated, or a classical group (server without PQ
+             * support, or a libgnutls built without leancrypto).  One
+             * line per connection, mirroring the notice UnrealIRCd
+             * sends server-side (src/modules/nick.c). */
             {
                 const char *grp = gnutls_group_get_name(
                                       gnutls_group_get(server_list[server].session));

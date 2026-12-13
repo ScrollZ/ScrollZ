@@ -27,9 +27,11 @@ ScrollZ
 
     + post-quantum TLS posture: OpenSSL 3.5+ builds negotiate hybrid
       X25519MLKEM768 key exchange by default in TLS 1.3; GnuTLS
-      builds compiled with leancrypto (GnuTLS >= 3.8.9) can enable
-      it with SET SSL_PRIORITY_STRING NORMAL:+GROUP-X25519-MLKEM768
-      (see doc/ScrollZ.doc section 8.5)
+      builds compiled with leancrypto (GnuTLS >= 3.8.9) now enable
+      the X25519-MLKEM768 hybrid group by default as well (silent
+      fallback to the classical default on builds without
+      leancrypto); the negotiated TLS version and key-exchange group
+      are reported on connect (see doc/ScrollZ.doc section 8.5)
 
     + DCC filename sanitisation and final-path validation for
       incoming CDCC offers, so a malicious offer cannot write

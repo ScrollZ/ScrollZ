@@ -13,13 +13,17 @@ group - a classical ECDHE fallback is impossible.
 Scenarios (ScrollZ driven through a pty, same pattern as
 tls-verify-test.py):
 
-  P1  PQ-only server + ScrollZ default priority
-      -> handshake must FAIL (no shared group).  Proves the server
-         restriction is in effect and that ScrollZ's default priority
-         does not offer PQ groups.
+  P1  PQ-only server + ScrollZ default priority (SSL_PRIORITY_STRING
+      unset)  -> handshake must SUCCEED with full registration, and the
+      "SSL: connected ... (group ...)" status line must report an
+      ML-KEM hybrid group.  Proves post-quantum KX is the
+      out-of-the-box default on a leancrypto-enabled build.
+      (Before the PQ-by-default change this scenario asserted the
+      opposite - a failed handshake - because PQ was opt-in.)
   P2  PQ-only server + SSL_PRIORITY_STRING=NORMAL:+GROUP-X25519-MLKEM768
       -> handshake succeeds and full registration happens (NICK/USER/
-         JOIN/QUIT).  Proves ScrollZ negotiated the PQ hybrid group.
+         JOIN/QUIT).  Proves an explicit opt-in priority string still
+         works and negotiates the PQ hybrid group.
   P3  unrestricted server + the same priority string
       -> handshake succeeds (control: the priority string parses
          cleanly and the classical path is unharmed).
@@ -242,20 +246,22 @@ def check_registration(scenario, res, text):
 
 
 def scenario_p1(binary, tmpdir, cert, key):
-    log("P1: PQ-only server + default priority -> handshake must fail")
+    log("P1: PQ-only server + default priority -> must succeed (PQ by default)")
     proc, outpath, port = start_server(tmpdir, 'p1', cert, key, pq_only=True)
     text = strip_ansi(run_client(binary,
                                  ['/set SSL_VERIFY_CERTIFICATE OFF'],
                                  '!127.0.0.1 %d' % port))
     res = wait_result(proc, outpath)
-    if res.get('handshake') is not False:
-        fail('P1', 'PQ-only server completed a handshake with the default '
-                   'priority (classical fallback? restriction broken?): %r' % res)
-    if 'SSL handshake failed' not in text:
-        fail('P1', 'expected "SSL handshake failed" in client output')
-    if res.get('lines'):
-        fail('P1', 'failed connection still registered: %r' % res['lines'])
-    log("  P1 done (server error: %s)" % res.get('error'))
+    if res.get('handshake') is not True:
+        fail('P1', 'PQ-only server rejected the default priority - PQ KX is '
+                   'not offered out of the box: %r' % res)
+        return
+    m = re.search(r'SSL: connected to 127\.0\.0\.1 with \S+ \(group (\S+)\)', text)
+    if not m or 'MLKEM' not in m.group(1).upper().replace('-', ''):
+        fail('P1', 'default priority did not negotiate an ML-KEM hybrid '
+                   'group (status line: %r)' % (m.group(1) if m else None))
+    check_registration('P1', res, text)
+    log("  P1 done (cipher: %s)" % res.get('cipher'))
 
 
 def scenario_p2(binary, tmpdir, cert, key):

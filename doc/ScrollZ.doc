@@ -809,12 +809,14 @@
   libgnutls was built.  GnuTLS 3.8.9 and newer, configured with
   leancrypto support (--with-leancrypto), provide hybrid ML-KEM key
   exchange groups (GROUP-X25519-MLKEM768, GROUP-SECP256R1-MLKEM768,
-  GROUP-SECP384R1-MLKEM1024 and others), but they are NOT enabled by
-  default: ScrollZ keeps the GnuTLS default priority, which is modern
+  GROUP-SECP384R1-MLKEM1024 and others).  On such builds ScrollZ
+  enables post-quantum key exchange out of the box: when
+  SSL_PRIORITY_STRING is unset it offers the GnuTLS modern baseline
   (TLS 1.3/1.2 only, no anonymous, export-grade or legacy block
-  ciphers) but offers only classical key exchange.  To negotiate
-  post-quantum key exchange on a leancrypto-enabled GnuTLS build,
-  set:
+  ciphers) plus the X25519-MLKEM768 hybrid group.  If the running
+  libgnutls has no hybrid ML-KEM group (a build without leancrypto),
+  ScrollZ silently falls back to the plain GnuTLS default priority.
+  Setting SSL_PRIORITY_STRING overrides that default entirely, e.g.:
 
     SET SSL_PRIORITY_STRING NORMAL:+GROUP-X25519-MLKEM768
 
@@ -830,6 +832,11 @@
   build no priority-string change can enable post-quantum key
   exchange, and the OpenSSL backend (OpenSSL 3.5 or newer) is the
   post-quantum-capable one.
+
+  After every TLS connection ScrollZ reports the negotiated TLS
+  version and key-exchange group, e.g. "SSL: connected to ... with
+  TLS1.3 (group X25519-MLKEM768)", so you can see whether a
+  post-quantum group was actually used.
 
   8.6.  DCC/CDCC trust model and security notes
 
@@ -891,9 +898,12 @@
 
   SET SSL_PRIORITY_STRING <string>
     GnuTLS backend only; has no effect on OpenSSL builds.  Controls
-    which TLS protocols/ciphers/groups are offered (see the PQ note
-    in section 8.5 for the post-quantum opt-in).  An invalid string
-    is rejected with a message and the GnuTLS default is used.
+    which TLS protocols/ciphers/groups are offered.  When unset,
+    ScrollZ defaults to the modern GnuTLS baseline plus the
+    X25519-MLKEM768 post-quantum hybrid group wherever the backend
+    supports it (see section 8.5); setting this variable overrides
+    that default.  An invalid string is rejected with a message and
+    the GnuTLS default is used.
 
   Removed feature: the /encrypt command (SED/CAST encryption via an
   external program) has been removed - it was broken and unsafe to
