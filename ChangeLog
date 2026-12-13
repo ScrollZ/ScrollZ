@@ -18,6 +18,40 @@ ScrollZ
       auto-reconnect; wss:// upgrades to TLS before the WebSocket
       handshake (see doc/ScrollZ.doc section 8.4 and HELP SERVER)
 
+    + TLS certificate verification hardening: verification is now
+      fail-closed on both the OpenSSL and GnuTLS backends (an
+      unverifiable certificate, or an unloadable SSL_CA_FILE bundle,
+      drops the connection instead of only warning), hostname
+      checking is RFC 6125-style (subjectAltName preferred, common
+      name as fallback), and SSL_CA_FILE is validated when set
+
+    + post-quantum TLS posture: OpenSSL 3.5+ builds negotiate hybrid
+      X25519MLKEM768 key exchange by default in TLS 1.3; GnuTLS
+      builds compiled with leancrypto (GnuTLS >= 3.8.9) can enable
+      it with SET SSL_PRIORITY_STRING NORMAL:+GROUP-X25519-MLKEM768
+      (see doc/ScrollZ.doc section 8.5)
+
+    + DCC filename sanitisation and final-path validation for
+      incoming CDCC offers, so a malicious offer cannot write
+      outside the configured download directory (auto-get included;
+      see doc/ScrollZ.doc section 8.6)
+
+    + WebSocket handshake strictness: the upgrade response must be
+      an exact 'HTTP/1.1 101' status line; server names containing
+      CR/LF or other control characters are rejected in /server,
+      IRCSERVER and the command line
+
+    - the broken /encrypt command (SED/CAST encryption via external
+      program) and its set-variables; use /ENCRMSG (FiSH) or TLS
+      instead (see doc/ScrollZ.doc section 8.7)
+
+    ! assorted fixes from a static analysis sweep (gcc -fanalyzer
+      and cppcheck): buffer bounds, unchecked return values and
+      similar issues across the tree
+
+    + documentation: doc/ScrollZ.doc sections 8.4-8.7 (WebSocket,
+      TLS/post-quantum posture, DCC trust model, security settings)
+
     ! detection of non-blocking facility
     ! lots of off by one string concatenation calls
     ! compilation with modern compilers (previous commit missed bunch

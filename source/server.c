@@ -1994,28 +1994,37 @@ login_to_server(int server)
              * modern GnuTLS already excludes SSLv2/SSLv3, anonymous and
              * export-grade cipher suites.
              *
-             * Post-quantum posture (Chunk 8b, audit item S9, 2026-12-12):
-             * measured on this host against GnuTLS 3.8.12:
+             * Post-quantum posture (Chunk 8b, audit item S9, updated
+             * Chunk 10d 2026-12-13):
              *   - The effective default priority is GnuTLS's built-in
              *     string NORMAL:-VERS-ALL:+VERS-TLS1.3:+VERS-TLS1.2:
              *     +VERS-DTLS1.2:%PROFILE_MEDIUM (TLS 1.3/1.2/DTLS 1.2
              *     only; no ANON/EXP/NULL/RC4/3DES/MD5 suites), so the
-             *     baseline is modern.
-             *   - GnuTLS 3.8.12 has NO post-quantum key exchange: an
+             *     baseline is modern - but classical KX only.
+             *   - PQ KX depends on how libgnutls was built.  GnuTLS
+             *     >= 3.8.9 configured with --with-leancrypto exposes
+             *     hybrid ML-KEM groups (GROUP-X25519-MLKEM768,
+             *     GROUP-SECP256R1-MLKEM768, GROUP-SECP384R1-MLKEM1024
+             *     and friends); GnuTLS builds *without* leancrypto
+             *     (e.g. typical distro packages) have no PQ KX at all
+             *     - their ML-DSA support covers PQ signatures only
+             *     (measured 2026-12-12 against a distro 3.8.12: an
              *     OpenSSL 3.5.5 server offering X25519MLKEM768
-             *     negotiated ECDHE-SECP256R1 with a GnuTLS 3.8.12
-             *     client.  The ML-KEM strings inside libgnutls are
-             *     OID/display-name table entries, not negotiable KEM
-             *     groups; SIGN-ML-DSA-* are PQ *signatures* (nettle),
-             *     and the GNUTLS_FIPS140_* symbols are self-test
-             *     plumbing.  There is no group/priority policy that
-             *     can enable PQ KX here.
-             * Decision: no change needed or possible in ScrollZ - PQ
-             * TLS on the GnuTLS build requires a newer upstream
-             * GnuTLS.  Revisit trigger: a GnuTLS release exposing
-             * hybrid ML-KEM key-exchange groups; until then the
-             * OpenSSL backend is the PQ-capable one (see the OpenSSL
-             * block below).  See doc/ScrollZ.doc section 8.5. */
+             *     negotiated classical ECDHE-SECP256R1).
+             *   - On a leancrypto-enabled build the hybrid groups are
+             *     NOT default-on; a user opts in via SSL_PRIORITY_STRING,
+             *     e.g. "NORMAL:+GROUP-X25519-MLKEM768" (a bare
+             *     GROUP-... token at the start of the priority string
+             *     is a syntax error - the +GROUP- form is required).
+             *     Verified end-to-end through ScrollZ with
+             *     tools/pq-gnutls-test.py (PQ-only server: default
+             *     priority fails, the above priority string completes).
+             * Decision: keep the GnuTLS default priority (classical
+             * KX) as the out-of-the-box behaviour - no change in
+             * ScrollZ code; PQ is a documented opt-in (see
+             * doc/ScrollZ.doc section 8.5).  On builds without
+             * leancrypto the OpenSSL backend is the PQ-capable one
+             * (see the OpenSSL block below). */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;

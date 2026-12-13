@@ -52,6 +52,7 @@
   8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
   8.5.  TLS and post-quantum key exchange
   8.6.  DCC/CDCC trust model and security notes
+  8.7.  TLS settings and further security notes
 
 
   1.  Introduction
@@ -804,18 +805,30 @@
   post-quantum key exchange should use a server that supports
   TLS 1.3.
 
-  The GnuTLS backend does not currently negotiate post-quantum key
-  exchange.  This was measured against GnuTLS 3.8.12: even when the
-  peer offers the X25519MLKEM768 group, a GnuTLS client falls back to
-  classical ECDHE.  GnuTLS 3.8.x has no post-quantum key-agreement
-  groups at all (its ML-DSA support covers post-quantum signatures
-  only), so no priority-string change can enable post-quantum key
-  exchange on that backend; ScrollZ therefore keeps the GnuTLS
-  default priority, which is modern (TLS 1.3/1.2 only, no anonymous,
-  export-grade or legacy block ciphers).  Post-quantum TLS on a
-  GnuTLS build will require a newer upstream GnuTLS release that
-  supports hybrid ML-KEM key exchange; ScrollZ will revisit when such
-  a release exists.  Until then, the OpenSSL backend is the
+  On the GnuTLS backend, post-quantum key exchange depends on how
+  libgnutls was built.  GnuTLS 3.8.9 and newer, configured with
+  leancrypto support (--with-leancrypto), provide hybrid ML-KEM key
+  exchange groups (GROUP-X25519-MLKEM768, GROUP-SECP256R1-MLKEM768,
+  GROUP-SECP384R1-MLKEM1024 and others), but they are NOT enabled by
+  default: ScrollZ keeps the GnuTLS default priority, which is modern
+  (TLS 1.3/1.2 only, no anonymous, export-grade or legacy block
+  ciphers) but offers only classical key exchange.  To negotiate
+  post-quantum key exchange on a leancrypto-enabled GnuTLS build,
+  set:
+
+    SET SSL_PRIORITY_STRING NORMAL:+GROUP-X25519-MLKEM768
+
+  Note that a bare GROUP-... token at the start of a GnuTLS priority
+  string is a syntax error; the +GROUP-... form must be used.  This
+  was verified end-to-end through ScrollZ against a TLS server
+  restricted to the X25519MLKEM768 group, using
+  tools/pq-gnutls-test.py.
+
+  GnuTLS builds without leancrypto support (e.g. the typical distro
+  packages) have no post-quantum key-agreement groups at all - their
+  ML-DSA support covers post-quantum signatures only - so on such a
+  build no priority-string change can enable post-quantum key
+  exchange, and the OpenSSL backend (OpenSSL 3.5 or newer) is the
   post-quantum-capable one.
 
   8.6.  DCC/CDCC trust model and security notes
@@ -850,3 +863,64 @@
   opened, so a malicious offer cannot write outside that directory.
   Received files are created with mode 0644 and are NOT made executable;
   still, treat received files as untrusted content.
+
+  8.7.  TLS settings and further security notes
+
+  The TLS-related settings (see also section 8.5):
+
+  SET SSL_VERIFY_CERTIFICATE [ON|OFF|TOGGLE]
+    Default: ON.  When ON, the server certificate is verified against
+    the configured CA bundle and its name is checked against the
+    host/port you connected to (RFC 6125-style matching: the
+    subjectAltName DNS names or IP addresses are preferred, the common
+    name is only used when no subjectAltName is present).  Since the
+    December 2026 audit the check is fail-closed: if the certificate
+    cannot be verified - or the configured CA bundle cannot be loaded
+    at all - the connection is dropped instead of proceeding with a
+    warning.  Setting this to OFF keeps the old behaviour (connect,
+    but warn); it is only sensible for servers with self-signed
+    certificates that you accept the man-in-the-middle risk for.
+
+  SET SSL_CA_FILE <path>
+    Path to the CA certificate bundle used for verification (e.g.
+    /etc/ssl/certs/ca-certificates.crt).  The path is checked for
+    readability when the variable is set.  If the bundle cannot be
+    loaded at connection time, verification fails closed (the
+    connection is dropped) rather than silently accepting any
+    certificate.
+
+  SET SSL_PRIORITY_STRING <string>
+    GnuTLS backend only; has no effect on OpenSSL builds.  Controls
+    which TLS protocols/ciphers/groups are offered (see the PQ note
+    in section 8.5 for the post-quantum opt-in).  An invalid string
+    is rejected with a message and the GnuTLS default is used.
+
+  Removed feature: the /encrypt command (SED/CAST encryption via an
+  external program) has been removed - it was broken and unsafe to
+  keep.  For encrypted messaging use the FiSH scheme (/ENCRMSG, see
+  its help page); for transport security use TLS (!host prefix or
+  wss://, sections 8.4 and 8.5).
+
+  Legacy crypto that is still present, and its caveats:
+
+  - Master-password file encryption (/PASSWD, the encrypted away
+    log /AWAYENCR): the away log (ScrollZ.away) and sensitive
+    entries in ScrollZ.save (friend passwords, and FiSH keys when
+    SET SAVE_ENCRYPTION_KEYS is on) are encrypted with a Blowfish
+    key derived from your master password.  This is local
+    obfuscation of files that only you can read - it is not
+    protection against an attacker who can read your memory or
+    keystrokes, and the master password itself is never verified
+    against a server.  Choose a strong master password and treat it
+    as the only secret here.
+
+  - FiSH encryption (/ENCRMSG, with an optional /KEYX Diffie-Hellman
+    key exchange): a legacy symmetric scheme (Blowfish-based, keys
+    typically shared out-of-band).  It provides message
+    confidentiality only - no authentication (anyone who learns the
+    key can impersonate), no forward secrecy, and no post-quantum
+    security.  For current threat models, TLS to the server is the
+    stronger baseline.
+
+  These two clusters are kept for compatibility; their fate may
+  change in a future release.
