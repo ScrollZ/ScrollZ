@@ -49,6 +49,10 @@
   8.1.  How to enable DCCs if you are behind a firewall
   8.2.  How to connect via bouncer to multiple IRC networks
   8.3.  How to fix terminal size in screen
+  8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
+  8.5.  TLS and post-quantum key exchange
+  8.6.  DCC/CDCC trust model and security notes
+  8.7.  TLS settings and further security notes
 
 
   1.  Introduction
@@ -745,3 +749,188 @@
 
   The above works at least on Linux, for other platforms you might
   have to read the manual page for stty command.
+
+  8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
+
+  ScrollZ can connect to IRC servers that offer the IRCv3 websocket
+  extension (RFC 6455), e.g. through a WebSocket-to-IRC proxy.  A
+  WebSocket connection is set up like this:
+
+  1. Prefix the server name with ws:// (or wss:// for WebSocket over
+     TLS):
+     /server ws://irc.example.net
+     /server wss://irc.example.net
+     The connection uses the IRCv3 default port 80 (443 for wss://)
+     when no port is given; any port can be given with the usual :port
+     syntax:
+     /server ws://irc.example.net:8080
+
+  2. Or use the -WS switch:
+     /server -WS irc.example.net
+     which is equivalent to the ws:// prefix.
+
+  The WebSocket setting is remembered for the server: /server with no
+  arguments marks WebSocket servers with a 'W' next to the '!' used
+  for SSL servers, and re-connects to a marked server reuse the
+  WebSocket transport.  WebSocket entries also work in the IRCSERVER
+  environment variable and on the command line (same ws:// / wss://
+  syntax).
+
+  wss:// upgrades the connection to TLS before the WebSocket handshake
+  and uses the same certificate checking as regular SSL connections
+  (see /help set, ssl_verify_certificate and ssl_ca_file).
+
+  Limitations (current version):
+  - WebSocket connections always use direct mode; the ircio,
+    ircflush and wserv helper-process modes are not available for
+    WebSocket servers.
+
+  8.5.  TLS and post-quantum key exchange
+
+  ScrollZ enforces a minimum of TLS 1.2 for all TLS connections, both
+  the classic SSL connections (!host prefix) and wss:// WebSocket
+  connections.
+
+  With the OpenSSL backend built against OpenSSL 3.5 or newer, TLS 1.3
+  connections use hybrid post-quantum key exchange by default: the
+  X25519MLKEM768 group (ML-KEM-768 + X25519, RFC 9794) is negotiated
+  automatically, because ScrollZ does not set a group list or a cipher
+  list on its SSL contexts.  This was verified against OpenSSL 3.5.5
+  with tools/pq-tls-test.py.
+
+  TLS 1.2 connections use classical elliptic-curve key exchange
+  (ECDHE) without post-quantum protection.  Post-quantum key exchange
+  is only available in TLS 1.3, which is an inherent limitation of the
+  TLS protocol rather than of ScrollZ; connections that need
+  post-quantum key exchange should use a server that supports
+  TLS 1.3.
+
+  On the GnuTLS backend, post-quantum key exchange depends on how
+  libgnutls was built.  GnuTLS 3.8.9 and newer, configured with
+  leancrypto support (--with-leancrypto), provide hybrid ML-KEM key
+  exchange groups (GROUP-X25519-MLKEM768, GROUP-SECP256R1-MLKEM768,
+  GROUP-SECP384R1-MLKEM1024 and others).  On such builds ScrollZ
+  enables post-quantum key exchange out of the box: when
+  SSL_PRIORITY_STRING is unset it offers the GnuTLS modern baseline
+  (TLS 1.3/1.2 only, no anonymous, export-grade or legacy block
+  ciphers) plus the X25519-MLKEM768 hybrid group.  If the running
+  libgnutls has no hybrid ML-KEM group (a build without leancrypto),
+  ScrollZ silently falls back to the plain GnuTLS default priority.
+  Setting SSL_PRIORITY_STRING overrides that default entirely, e.g.:
+
+    SET SSL_PRIORITY_STRING NORMAL:+GROUP-X25519-MLKEM768
+
+  Note that a bare GROUP-... token at the start of a GnuTLS priority
+  string is a syntax error; the +GROUP-... form must be used.  This
+  was verified end-to-end through ScrollZ against a TLS server
+  restricted to the X25519MLKEM768 group, using
+  tools/pq-gnutls-test.py.
+
+  GnuTLS builds without leancrypto support (e.g. the typical distro
+  packages) have no post-quantum key-agreement groups at all - their
+  ML-DSA support covers post-quantum signatures only - so on such a
+  build no priority-string change can enable post-quantum key
+  exchange, and the OpenSSL backend (OpenSSL 3.5 or newer) is the
+  post-quantum-capable one.
+
+  After every TLS connection ScrollZ reports the negotiated TLS
+  version and key-exchange group, e.g. "SSL: connected to ... with
+  TLS1.3 (group X25519-MLKEM768)", so you can see whether a
+  post-quantum group was actually used.
+
+  8.6.  DCC/CDCC trust model and security notes
+
+  DCC in ScrollZ (and in IRC in general) has no cryptographic
+  authentication: a DCC SEND/CHAT offer is identified only by the
+  sending nickname.  This has two consequences you should know about:
+
+  1.  Nickname-spoofed offers.  Anyone who can send you a CTCP DCC
+      query can claim to be any nickname, including a friend's.  The
+      'fake DCC handshake' warning (controlled by '/cdcc warning')
+      compares the address in the offer with the address of the
+      userhost the offer came from, but it is only a heuristic - it
+      catches obvious mismatches, not a determined attacker.
+
+  2.  Auto-accept trust.  With '/cdcc autoget on', offers are accepted
+      automatically.  For DCC CHAT, an offer from a nick that matches a
+      friend entry ('/friend') or carries the FLCDCC privilege is
+      accepted and connected to without any further confirmation -
+      this match is by nickname only, so it is spoofable.  Only enable
+      autoget (especially for CHAT) if you understand this trade-off;
+      '/cdcc secure on' and the FLCDCC privilege list reduce the
+      exposure but do not remove it.
+
+  File storage hardening (since the December 2026 audit): filenames in
+  incoming DCC offers are sanitized before use - directory components
+  are stripped (only the final name component is kept), empty or
+  control-character names are rejected, overlong names are rejected,
+  and leading dots are defused ('.bashrc' becomes '_bashrc').  The
+  final download path is additionally verified to stay inside the
+  configured download directory ('/cdcc dldir') before the file is
+  opened, so a malicious offer cannot write outside that directory.
+  Received files are created with mode 0644 and are NOT made executable;
+  still, treat received files as untrusted content.
+
+  8.7.  TLS settings and further security notes
+
+  The TLS-related settings (see also section 8.5):
+
+  SET SSL_VERIFY_CERTIFICATE [ON|OFF|TOGGLE]
+    Default: ON.  When ON, the server certificate is verified against
+    the configured CA bundle and its name is checked against the
+    host/port you connected to (RFC 6125-style matching: the
+    subjectAltName DNS names or IP addresses are preferred, the common
+    name is only used when no subjectAltName is present).  Since the
+    December 2026 audit the check is fail-closed: if the certificate
+    cannot be verified - or the configured CA bundle cannot be loaded
+    at all - the connection is dropped instead of proceeding with a
+    warning.  Setting this to OFF keeps the old behaviour (connect,
+    but warn); it is only sensible for servers with self-signed
+    certificates that you accept the man-in-the-middle risk for.
+
+  SET SSL_CA_FILE <path>
+    Path to the CA certificate bundle used for verification (e.g.
+    /etc/ssl/certs/ca-certificates.crt).  The path is checked for
+    readability when the variable is set.  If the bundle cannot be
+    loaded at connection time, verification fails closed (the
+    connection is dropped) rather than silently accepting any
+    certificate.
+
+  SET SSL_PRIORITY_STRING <string>
+    GnuTLS backend only; has no effect on OpenSSL builds.  Controls
+    which TLS protocols/ciphers/groups are offered.  When unset,
+    ScrollZ defaults to the modern GnuTLS baseline plus the
+    X25519-MLKEM768 post-quantum hybrid group wherever the backend
+    supports it (see section 8.5); setting this variable overrides
+    that default.  An invalid string is rejected with a message and
+    the GnuTLS default is used.
+
+  Removed feature: the /encrypt command (SED/CAST encryption via an
+  external program) has been removed - it was broken and unsafe to
+  keep.  For encrypted messaging use the FiSH scheme (/ENCRMSG, see
+  its help page); for transport security use TLS (!host prefix or
+  wss://, sections 8.4 and 8.5).
+
+  Legacy crypto that is still present, and its caveats:
+
+  - Master-password file encryption (/PASSWD, the encrypted away
+    log /AWAYENCR): the away log (ScrollZ.away) and sensitive
+    entries in ScrollZ.save (friend passwords, and FiSH keys when
+    SET SAVE_ENCRYPTION_KEYS is on) are encrypted with a Blowfish
+    key derived from your master password.  This is local
+    obfuscation of files that only you can read - it is not
+    protection against an attacker who can read your memory or
+    keystrokes, and the master password itself is never verified
+    against a server.  Choose a strong master password and treat it
+    as the only secret here.
+
+  - FiSH encryption (/ENCRMSG, with an optional /KEYX Diffie-Hellman
+    key exchange): a legacy symmetric scheme (Blowfish-based, keys
+    typically shared out-of-band).  It provides message
+    confidentiality only - no authentication (anyone who learns the
+    key can impersonate), no forward secrecy, and no post-quantum
+    security.  For current threat models, TLS to the server is the
+    stronger baseline.
+
+  These two clusters are kept for compatibility; their fate may
+  change in a future release.

@@ -72,7 +72,9 @@ int	underline = 1;
  * The following should synthesize MAXINT on any machine with an 8 bit
  * word.
  */
-#define	MAXINT (-1&~(1<<(sizeof(int)*8-1)))
+/* PATCHED (static analysis, Chunk 10c): 1<<(sizeof(int)*8-1) is UB when
+ * shifted into the sign bit; spell the largest positive int directly. */
+#define	MAXINT (0x7fffffff)
 
 Window	*invisible_list = (Window *) 0; /* list of hidden windows */
 char	*who_from = (char *) 0;		/* nick of person who's message
@@ -2070,6 +2072,10 @@ window_set_server(int refnum, int server, int misc)
 	else
 	{
 		window = get_window_by_refnum((u_int)refnum);
+		/* PATCHED (static analysis, Chunk 10c): get_window_by_refnum()
+		 * can return NULL for a bad refnum; don't dereference blindly. */
+		if (!window)
+			return;
 		old_serv = window->server;
 	}
 

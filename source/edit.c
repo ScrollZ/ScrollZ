@@ -47,7 +47,6 @@
 #include "ircterm.h"
 #include "server.h"
 #include "edit.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "lastlog.h"
@@ -605,9 +604,6 @@ IrcCommand irc_command[] =
 	{ "ECHO",	NULL,		my_echo,		0 },
   { "EGO", 		"EGO", 		OnOffCommand, 		0 },
   { "ENCRMSG",		NULL, 		EncryptMsg, 		0 },
-#ifndef LITE
-	{ "ENCRYPT",	NULL,		(void (*)(char *, char *, char *))encrypt_cmd,		0 },
-#endif
   { "ETDELIM",		NULL, 		TopicDelimiter, 	0 },
   { "ETOPIC",		NULL, 		ExtendTopic, 		0 },
 	{ "EVAL",	NULL,		evalcmd,		0 },
@@ -2848,9 +2844,6 @@ send_channel_1arg(char *command, char *args, char *subargs)
 void
 send_text(char *org_nick, char *line, char *command)
 {
-#ifndef LITE
- 	crypt_key	*key;
-#endif
  	char 	*ptr,
 		*free_nick,
 		*nick = NULL;
@@ -3020,18 +3013,6 @@ send_text(char *org_nick, char *line, char *command)
                         }
 /****************************************************************************/
 			set_lastlog_msg_level(lastlog_level);
-#ifndef LITE
-			if ((key = is_crypted(nick)) != 0)
-			{
-				char	*crypt_line;
-
-				if ((crypt_line = crypt_msg(line, key, 1)))
-					/* encrypted line: splitting would break
-					 * per-line decryption, so send it whole */
-					send_to_server("%s %s :%s", command, nick, crypt_line);
-				continue;
-			}
-#endif
 /**************************** PATCHED by Flier ******************************/
                         strmcpy(tmpbuf, line, sizeof(tmpbuf));
                         if (EncryptMessage(tmpbuf, nick)) {
@@ -3151,18 +3132,6 @@ send_text(char *org_nick, char *line, char *command)
                             }
                         }
 /****************************************************************************/
-#ifndef LITE
-			if ((key = is_crypted(nick)) != NULL)
-			{
-				char	*crypt_line;
-
-				if ((crypt_line = crypt_msg(line, key, 1)))
-					/* encrypted line: splitting would break
-					 * per-line decryption, so send it whole */
-					send_to_server("%s %s :%s", command ? command : "PRIVMSG", nick, crypt_line);
-				continue;
-			}
-#endif
 			set_lastlog_msg_level(lastlog_level);
 /**************************** PATCHED by Flier ******************************/
                         strmcpy(tmpbuf, line, sizeof(tmpbuf));

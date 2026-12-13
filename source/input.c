@@ -1265,7 +1265,9 @@ char
 input_pause(char *msg)
 {
 	char	*ptr = (char *) 0;
-	char	c;
+	/* PATCHED (static analysis, Chunk 10c): default the key so we never
+	 * return an uninitialised value if irc_io() doesn't set it. */
+	char	c = '\0';
 
 	if (dumb)
 	{

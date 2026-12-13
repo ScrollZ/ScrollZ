@@ -79,7 +79,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -489,7 +488,11 @@ void FixColorAnsi(char *str)
         /*if (what && (*tmpstr=='m' || *tmpstr=='C')) {*/
         if (what && *tmpstr == 'm') {
             if (!numbers || val == 12) {
-                *tmpstr1 += 64;
+                /* PATCHED (static analysis, Chunk 10c): defensive guard;
+                 * tmpstr1 is always set alongside 'what', but keep the
+                 * analyzer-verified invariant explicit. */
+                if (tmpstr1)
+                    *tmpstr1 += 64;
                 tmpstr1 = tmpstr;
             }
             what = 0;
@@ -1272,8 +1275,8 @@ void PrintWhoIsUser(char *banner, char *word, char *nick, char *user, char *host
 #ifdef GENX
     if (!my_stricmp(word,"is")) word="address";
     else word="was";
-    put_it("%sÚÄÄÄÄÄÄÄÄÄÄÂÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ",banner);
-    snprintf(tmpbuf2,sizeof(tmpbuf2), "%s³ %s%8s%s ³ %s%s%s%s!%s%s%s%s%s@%s%s%s%s",banner,
+    put_it("%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½",banner);
+    snprintf(tmpbuf2,sizeof(tmpbuf2), "%sï¿½ %s%8s%s ï¿½ %s%s%s%s!%s%s%s%s%s@%s%s%s%s",banner,
             CmdsColors[COLWHOIS].color5,word,Colors[COLOFF],
             CmdsColors[COLWHOIS].color1,colorize_nick(nick, winbuf, sizeof(winbuf)),Colors[COLOFF],
             CmdsColors[COLMISC].color1,Colors[COLOFF],
@@ -1281,10 +1284,10 @@ void PrintWhoIsUser(char *banner, char *word, char *nick, char *user, char *host
  	    CmdsColors[COLMISC].color1,Colors[COLOFF],
             CmdsColors[COLWHOIS].color2,host,Colors[COLOFF]);
     put_it("%s", tmpbuf2);
-    put_it("%s³ %sirc name%s ³ %s%s",banner,
+    put_it("%sï¿½ %sirc name%s ï¿½ %s%s",banner,
            CmdsColors[COLWHOIS].color5,Colors[COLOFF],name,Colors[COLOFF]);
     if (tmpfriend && tmpfriend->privs) {
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%s³   %sfriend%s ³ filt: %s%s%s",banner,
+        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sï¿½   %sfriend%s ï¿½ filt: %s%s%s",banner,
                CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                CmdsColors[COLWHOIS].color4,tmpfriend->userhost,Colors[COLOFF]);
         snprintf(tmpbuf2,sizeof(tmpbuf2),"  acs: %s",CmdsColors[COLWHOIS].color4);
@@ -1426,7 +1429,7 @@ void PrintWhoIsChannels(char *banner, char *channels)
     strmcpy(tmpbuf2, wicbuf, sizeof(tmpbuf2));
 /****************************************************************************/
 #ifdef GENX
-    put_it("%s³ %schannels%s ³ %s%s%s", banner,
+    put_it("%sï¿½ %schannels%s ï¿½ %s%s%s", banner,
            CmdsColors[COLWHOIS].color5, Colors[COLOFF],
            CmdsColors[COLWHOIS].color3, tmpbuf2, Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -1460,10 +1463,10 @@ void PrintWhoIsServer(char *banner, char *server, char *line)
         snprintf(tmpbuf,sizeof(tmpbuf),"%c:%c%s%s%s",bold,bold,
                 CmdsColors[COLWHOIS].color4,uplink,Colors[COLOFF]);
     }
-    if (uplink) put_it("%s³   %sserver%s ³ %s%s%s UpLink%s",banner,
+    if (uplink) put_it("%sï¿½   %sserver%s ï¿½ %s%s%s UpLink%s",banner,
                        CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                        CmdsColors[COLWHOIS].color3,server,Colors[COLOFF],tmpbuf);
-    else put_it("%s³   %sserver%s ³ %s%s%s",banner,
+    else put_it("%sï¿½   %sserver%s ï¿½ %s%s%s",banner,
                 CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                 CmdsColors[COLWHOIS].color3,server,Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -1798,7 +1801,7 @@ void PrintLinks(char *server, char *uplink, char *distance)
             get_int_var(HIGH_ASCII_VAR)?"\342\224\202":"|",Colors[COLOFF]);
 #else
     snprintf(tmpbuf1,sizeof(tmpbuf1),"%s%c%s",CmdsColors[COLLINKS].color5,
-            get_int_var(HIGH_ASCII_VAR)?'³':'|',Colors[COLOFF]);
+            get_int_var(HIGH_ASCII_VAR)?'ï¿½':'|',Colors[COLOFF]);
 #endif /* HAVE_ICONV_H */
     LinksNumber++;
     snprintf(tmpbuf2,sizeof(tmpbuf2),"%s%s%3d%s %s %s%s%26s%s%s",
@@ -2055,9 +2058,13 @@ void HandleStatsK(char *kline, char *rest)
     char *format="%s@%s";
     char *comment=NULL;
     char *username=NULL;
-    char tmpbuf1[mybufsize/4];
-    char tmpbuf2[mybufsize/4];
-    char tmpbuf3[mybufsize/4];
+    /* PATCHED (static analysis, Chunk 10c): username/comment may alias
+     * these buffers while leaving them untouched (unparseable K-line),
+     * and they are printed below -- zero them to avoid printing stack
+     * garbage. */
+    char tmpbuf1[mybufsize/4] = "";
+    char tmpbuf2[mybufsize/4] = "";
+    char tmpbuf3[mybufsize/4] = "";
     struct nicks *tmp;
     struct nicks *args=NULL;
     struct nicks *tmpnew;
@@ -2402,7 +2409,7 @@ void PrintChatMsg(DCC_list *client, char *line, int bytes, int iscrypted)
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) thing="ð";
+    if (get_int_var(HIGH_ASCII_VAR)) thing="ï¿½";
 #endif
     else thing="=";
     snprintf(thingleft,sizeof(thingleft),"%s%s",iscrypted?"*":"",thing);
@@ -2452,7 +2459,7 @@ void PrintMyChatMsg(char *nick, char *line, int iscrypted)
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) thing="ð";
+    if (get_int_var(HIGH_ASCII_VAR)) thing="ï¿½";
 #endif /* HAVE_ICONV_H */
     else thing="=";
     snprintf(thingleft,sizeof(thingleft),"%s%s",iscrypted?"*":"",thing);
@@ -2504,7 +2511,10 @@ void CreateBan(char *nick, char *userhost, char *banstr)
     char *tmpstr;
     char *tmpstr2;
     char tmpbuf[mybufsize / 4 + 1];
-    char tmpbuf2[mybufsize / 4 + 1];
+    /* PATCHED (static analysis, Chunk 10c): default- initialise tmpbuf2 --
+     * an unrecognised /defban value falls through every branch below and
+     * strcpy(banstr, tmpbuf2) would copy stack garbage. */
+    char tmpbuf2[mybufsize / 4 + 1] = "*!*@*";
 
     if (!userhost) snprintf(tmpbuf2, sizeof(tmpbuf2), "*%s*!*@*", nick);
     else if (defban=='N') snprintf(tmpbuf2, sizeof(tmpbuf2), "%s!%s", nick, userhost);
@@ -3146,13 +3156,13 @@ void PrintLinksHead(void) {
                 CmdsColors[COLLINKS].color2,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF]);
 #else
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sÚ%sú%sNo%sú%s¿ ÚÄÄÄÄÄÄÄÄÄ%sú%sServer%sú%sÄÄÄÄÄÄÄÄÄ¿%s",
+        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sï¿½%sï¿½%sNo%sï¿½%sï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½%sï¿½%sServer%sï¿½%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿%s",
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color1,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color1,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF]);
-        snprintf(tmpbuf2,sizeof(tmpbuf2),"%sÚ%sú%sDs%sú%s¿   ÚÄÄÄÄÄÄÄÄ%sú%sUplink%sú%sÄÄÄÄÄÄÄÄÄ¿%s",
+        snprintf(tmpbuf2,sizeof(tmpbuf2),"%sï¿½%sï¿½%sDs%sï¿½%sï¿½   ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½%sï¿½%sUplink%sï¿½%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿%s",
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color3,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
@@ -3221,6 +3231,11 @@ void URLSave2(char *stuff, char *line)
     long urlnum;
     char *endptr;
     struct urlstr *tmpurl;
+
+    /* PATCHED (static analysis, Chunk 10c): validate `line` before strtol()
+     * dereferenced it (the check below ran only after the call). */
+    if (!line || !*line)
+        return;
 
     urlnum = strtol(line, &endptr, 10);
     if (line && *line && (endptr != NULL)) {
@@ -3944,7 +3959,7 @@ void InitKeysColors(void) {
     InitColor(&CmdsColors[COLNICK].color5_str, &CmdsColors[COLNICK].color5, COLPURPLE, 1);
 
     /* /ME */
-    /* * or ì */
+    /* * or ï¿½ */
     InitColor(&CmdsColors[COLME].color1_str, &CmdsColors[COLME].color1, COLBOLD, 0);
     InitColor(&CmdsColors[COLME].color1_str, &CmdsColors[COLME].color1, COLWHITE, 1);
     /* Your nick */

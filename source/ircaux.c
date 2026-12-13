@@ -761,6 +761,9 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 			if (retcode != -10)
 			{
 				freeaddrinfo(res0);
+				/* PATCHED (static analysis, Chunk 10c): close the socket
+				 * we allocated before bailing out (fd leak). */
+				new_close(s);
 				return -3;
 			}
 		}
@@ -771,7 +774,12 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 		localaddr.sin_family = AF_INET;
 		localaddr.sin_addr = MyHostAddr;
 		if (bind(s, (struct sockaddr *)&localaddr, sizeof localaddr) == -1)
+		{
+			/* PATCHED (static analysis, Chunk 10c): close the socket we
+			 * allocated before bailing out (fd leak). */
+			new_close(s);
 			return -3;
+		}
 #endif
 	}
 #ifdef NON_BLOCKING_CONNECTS

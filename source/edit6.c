@@ -87,7 +87,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -562,7 +561,7 @@ void PrintMap(void) {
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) ascii="\342\224\224\342\224\200> ";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) ascii="юд> ";
+    if (get_int_var(HIGH_ASCII_VAR)) ascii="О©╫О©╫> ";
 #endif /* HAVE_ICONV_H */
     else ascii="`-> ";
     if (maplist) prevdist=maplist->distance;
@@ -1629,6 +1628,9 @@ void ScrollZInfo(char *command, char *args, char *subargs)
         say("Connected to the current server (%s): %dd %02dh %02dm",
                 get_server_name(from_server), timediff / 86400, (timediff / 3600) % 24, (timediff / 60) % 60);
     }
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+    ScrollZInfoSSL(from_server);
+#endif
     say("Support channel: #ScrollZ on Efnet");
     say("Home page: http://www.scrollz.info/");
 }

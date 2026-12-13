@@ -470,7 +470,10 @@ got_initial_version(char *line)
 	}
 	else return;
 #else
- 	if ((sscanf(line, "*** Your host is %256s running version %255s",
+ /**************************** PATCHED (static analysis, Chunk 10c) *****/
+	/* server[] is 256 bytes: %256s would write 256 chars + NUL = 1 byte
+	 * past the end of the buffer.  Cap the field at 255. */
+ 	if ((sscanf(line, "*** Your host is %255s running version %255s",
  			server, version)) != 2) {
  		yell("This server has a non-standard connection message!");
  		strcpy(version, "2.9");

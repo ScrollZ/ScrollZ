@@ -74,7 +74,22 @@ LIBS = @LIBS@
 
 # Set this to -g if you want to be able to debug the client, otherwise
 # use -O to have the compiler do some optimization instead.
-CFLAGS = @CFLAGS@
+#
+# Modern GCC (>= 14, e.g. Ubuntu 24.04+/Kubuntu) notes:
+#  - GCC 15 defaults to -std=gnu23, where the old K&R empty parameter list
+#    "void (*func)()" means "takes no arguments". ScrollZ uses empty
+#    parameter lists everywhere for heterogeneous function pointers, so we
+#    must pin the C dialect to gnu17.
+#  - GCC >= 14 turns several long-standing warnings into errors by default
+#    (implicit-function-declaration, implicit-int, incompatible-pointer-types,
+#    int-conversion, return-mismatch). The -Wno-error flags below restore the
+#    pre-GCC-14 behaviour so the legacy code compiles unchanged.
+CFLAGS = @CFLAGS@ -std=gnu17 \
+	-Wno-error=implicit-function-declaration \
+	-Wno-error=implicit-int \
+	-Wno-error=incompatible-pointer-types \
+	-Wno-error=int-conversion \
+	-Wno-error=return-mismatch
 
 # Set this to -s if you want the binary to be stripped.
 LDFLAGS = @LDFLAGS@

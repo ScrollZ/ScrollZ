@@ -1504,6 +1504,25 @@ irc_io(char *prompt, void (*func) _((u_int, char *)), int my_use_input, int loop
 				dcc_check(&rd, &wd);
 			if (!break_io_processing)
 				do_server(&rd, &wd);
+			/**** WebSocket: drain lines already decoded in
+				 * userspace.  select() cannot report them (the
+				 * socket has no pending bytes), so re-run
+				 * do_server() while any server still has
+				 * complete lines queued -- otherwise a TLS 1.3
+				 * burst (welcome + MOTD + numerics in one
+				 * flight) would surface only the first line
+				 * until the next unrelated wakeup (typically
+				 * user input).  The guard bounds the loop if a
+				 * line is ever queued without being
+				 * consumable. ****/
+			{
+				int drain_guard = 0;
+
+				while (!break_io_processing && server_lines_queued() &&
+				       drain_guard++ < 1024)
+					do_server(&rd, &wd);
+			}
+			/**** end WebSocket drain ****/
 			set_current_screen(old_current_screen);
 			for (screen = screen_list; screen &&
 				!break_io_processing; screen = screen->next)

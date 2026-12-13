@@ -1745,11 +1745,14 @@ PurgeChannel(char *channel, int server)
 /* removes given nick's entry from hash table */
 void remove_nick_from_hash(ChannelList *chan, NickList *tmp)
 {
-    int i=HashFunc(tmp->nick);
+    int i;
     struct hashstr *tmphash;
     struct hashstr *prevhash=NULL;
 
+    /* PATCHED (static analysis, Chunk 10c): validate before dereferencing
+     * tmp/tmp->nick (HashFunc() used to run before the NULL check). */
     if (!chan || !tmp || !(tmp->nick)) return;
+    i = HashFunc(tmp->nick);
     for (tmphash=chan->nickshash[i];tmphash;) {
         if (tmphash->nick==tmp) break;
         prevhash=tmphash;

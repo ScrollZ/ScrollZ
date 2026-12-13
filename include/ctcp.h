@@ -47,6 +47,11 @@
 #define CTCP_PRIVMSG 0
 #define CTCP_NOTICE 1
 
+/* CTCP table entry modes (moved here from the removed crypt.h) */
+#define	CTCP_SHUTUP	0
+#define	CTCP_VERBOSE	1
+#define	CTCP_NOREPLY	2
+
 extern	char	*ctcp_type[];
 extern	int	sed;
 

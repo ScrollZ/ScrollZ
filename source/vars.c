@@ -40,7 +40,6 @@
 #include "window.h"
 #include "lastlog.h"
 #include "log.h"
-#include "crypt.h"
 #include "history.h"
 #include "notify.h"
 #include "vars.h"
@@ -174,7 +173,6 @@ IrcVariable irc_variable[] =
 	{ "DCC_PORTS",		        STR_TYPE_VAR,	0, NULL, NULL, SetDCCPorts, 0, 0 },
 /****************************************************************************/
 	{ "DEBUG",			INT_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
-	{ "DECRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 /**************************** PATCHED by Flier ******************************/
         { "DEFAULT_PROTOCOL",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
@@ -188,7 +186,6 @@ IrcVariable irc_variable[] =
 	{ "ENCRYPT_PAD_MSGS",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 	{ "ENCRYPT_PAD_PUBLIC",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 /****************************************************************************/
-	{ "ENCRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 	{ "EXEC_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_EXEC_PROTECTION, NULL, exec_warning, NULL, 0, VF_NODAEMON },
 	{ "FLOOD_AFTER",		INT_TYPE_VAR,	DEFAULT_FLOOD_AFTER, NULL, NULL, NULL, 0, 0 },
 	{ "FLOOD_RATE",			INT_TYPE_VAR,	DEFAULT_FLOOD_RATE, NULL, NULL, NULL, 0, 0 },
@@ -272,7 +269,6 @@ IrcVariable irc_variable[] =
 	{ "NOVICE",			BOOL_TYPE_VAR,	DEFAULT_NOVICE, NULL, NULL, NULL, 0, 0 },
 	{ "NO_ASK_NICKNAME",		BOOL_TYPE_VAR,	DEFAULT_NO_ASK_NICKNAME, NULL, NULL, NULL, 0, 0 },
 	{ "NO_CTCP_FLOOD",		BOOL_TYPE_VAR,	DEFAULT_NO_CTCP_FLOOD, NULL, NULL, NULL, 0, 0 },
-	{ "OLD_ENCRYPT_PROGRAM",	BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 	{ "RATE_LIMIT_JOIN",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 	{ "REALNAME",			STR_TYPE_VAR,	0, 0, NULL, set_realname, 0, VF_NODAEMON },
 	{ "SAME_WINDOW_ONLY",		BOOL_TYPE_VAR,	DEFAULT_SAME_WINDOW_ONLY, NULL, NULL, NULL, 0, 0 },
@@ -399,9 +395,7 @@ init_variables(void)
 	set_string_var(LOGFILE_VAR, DEFAULT_LOGFILE);
 	set_string_var(SHELL_VAR, DEFAULT_SHELL);
 	set_string_var(SHELL_FLAGS_VAR, DEFAULT_SHELL_FLAGS);
-	set_string_var(DECRYPT_PROGRAM_VAR, UP(DEFAULT_DECRYPT_PROGRAM));
 	set_string_var(DISPLAY_ENCODING_VAR, DEFAULT_DISPLAY_ENCODING);
-	set_string_var(ENCRYPT_PROGRAM_VAR, DEFAULT_ENCRYPT_PROGRAM);
 	set_string_var(CONTINUED_LINE_VAR, DEFAULT_CONTINUED_LINE);
 	set_string_var(INPUT_ENCODING_VAR, DEFAULT_INPUT_ENCODING);
 	set_string_var(INPUT_PROMPT_VAR, DEFAULT_INPUT_PROMPT);
@@ -1127,23 +1121,30 @@ void SetSSLPriority(char *priority)
 #if defined(HAVE_SSL)
     const char *errpos;
     char tmpbuf[mybufsize / 4];
-    char tmpbuf2[mybufsize / 4];
     gnutls_session_t session;
 
     gnutls_init(&session, GNUTLS_CLIENT);
     if (gnutls_priority_set_direct(session, priority, &errpos) != GNUTLS_E_SUCCESS) {
-        strcpy(tmpbuf, "Invalid priority string");
-        if (errpos) {
-            sprintf(tmpbuf2, " at position %d", errpos - priority);
-            strcat(tmpbuf, tmpbuf2);
-        }
+        /* Chunk 7c: bounded formatting only - was an unbounded
+         * strcpy/sprintf/strcat dance through a second buffer. */
+        if (errpos)
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "Invalid priority string at position %d",
+                     (int) (errpos - priority));
+        else
+            snprintf(tmpbuf, sizeof(tmpbuf), "Invalid priority string");
         say("%s", tmpbuf);
         set_string_var(SSL_PRIORITY_STRING_VAR, NULL);
     }
     else set_string_var(SSL_PRIORITY_STRING_VAR, priority);
     gnutls_deinit(session);
+#elif defined(HAVE_OPENSSL)
+    /* Chunk 7c: was "compiled without GnuTLS support" on OpenSSL
+     * builds, which is misleading - the OpenSSL backend simply does
+     * not use GnuTLS priority strings. */
+    say("SSL_PRIORITY_STRING has no effect - this build uses the OpenSSL backend, which does not use GnuTLS priority strings");
 #else
-    say("SSL_PRIORITY_STRING has no effect - this version was compiled without GnuTLS support");
+    say("SSL_PRIORITY_STRING has no effect - this version was compiled without SSL support");
 #endif
 }
 
@@ -1153,11 +1154,15 @@ void SetSSLCAFile(char *filepath)
     FILE *fpx;
 
     if (filepath) {
-        if ((fpx = fopen(filepath, "ro"))) {
+        /* Chunk 7a: "r", not "ro" ("o" is not a valid POSIX mode
+         * character), and make the failure visible instead of silently
+         * clearing the variable. */
+        if ((fpx = fopen(filepath, "r"))) {
             fclose(fpx);
             set_string_var(SSL_CA_FILE_VAR, filepath);
             return;
         }
+        say("SSL_CA_FILE: cannot open %s: %s", filepath, strerror(errno));
     }
     set_string_var(SSL_CA_FILE_VAR, NULL);
 #else

@@ -48,7 +48,6 @@
 #include "lastlog.h"
 #include "ircaux.h"
 #include "funny.h"
-#include "crypt.h"
 #include "ircterm.h"
 #include "flood.h"
 #include "window.h"
