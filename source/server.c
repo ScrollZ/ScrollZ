@@ -317,6 +317,39 @@ set_server_bits(fd_set *rd, fd_set *wd)
 }
 
 /*
+ * ws_lines_queued: 1 if server j is a WebSocket connection with
+ * complete IRC lines already decoded in the WebSocket line FIFO.
+ * These lines are invisible to select() on the socket (their bytes
+ * were consumed in the previous read), so the event loop must poll
+ * this to drain them without waiting for the next wakeup.
+ */
+int
+ws_lines_queued(int j)
+{
+	WebSocket *wsp;
+
+	if (j < 0 || j >= number_of_servers)
+		return 0;
+	if (!server_list[j].ws_mode || !(wsp = server_list[j].ws))
+		return 0;
+	return (wsp->line_head < wsp->nlines);
+}
+
+/*
+ * server_lines_queued: 1 if any server has queued WebSocket lines.
+ */
+int
+server_lines_queued(void)
+{
+	int i;
+
+	for (i = 0; i < number_of_servers; i++)
+		if (ws_lines_queued(i))
+			return 1;
+	return 0;
+}
+
+/*
  * do_server: check the given fd_set against the currently open servers in
  * the server list.  If one have information available to be read, it is read
  * and and parsed appropriately.  If an EOF is detected from an open server,
@@ -354,7 +387,14 @@ do_server(fd_set *rd, fd_set *wd)
 				login_to_server((from_server = j));
 		}
 #endif
-		if ((des = server_list[j].read) != -1 && FD_ISSET(des, rd))
+		/*
+		 * Also process servers with lines already queued in the
+		 * WebSocket layer: select() cleared their fd bit (no new
+		 * socket data), but complete IRC lines are still waiting
+		 * in userspace and must not stall until the next wakeup.
+		 */
+		if ((des = server_list[j].read) != -1 &&
+		    (FD_ISSET(des, rd) || ws_lines_queued(j)))
 		{
 			int	junk;
 			int	ws_read = 0;

@@ -166,6 +166,19 @@ typedef	unsigned	short	ServerType;
 /****************************************************************************/
 	int	read_server_file _((void));
 	void	display_server_list _((void));
+/*
+ * ws_lines_queued / server_lines_queued: report WebSocket connections
+ * with complete IRC lines already decoded in userspace (the wsp->lines
+ * FIFO).  select() on the socket cannot reveal these -- the bytes left
+ * the kernel during the previous read -- so the event loop uses them
+ * to drain queued lines immediately.  Without this, a server whose
+ * welcome + MOTD + numerics arrive in a single TLS flight (TLS 1.3
+ * routinely does) would surface only the first line until the next
+ * unrelated wakeup (typically user input).
+ */
+int	ws_lines_queued _((int));
+int	server_lines_queued _((void));
+
 	void	do_server _((fd_set *, fd_set *));
 #ifdef HAVE_STDARG_H
 	void	send_to_server _((char *, ...));
