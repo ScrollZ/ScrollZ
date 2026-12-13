@@ -52,6 +52,16 @@ FRAG_JOIN = ":test.server 376 wstest :End ofMOTD"
 PING_PAYLOAD = b"ping123"
 
 
+def safe_sendall(conn, data):
+    """sendall() that tolerates the client hanging up mid-response
+    (e.g. it sent its close frame and closed the TCP connection before
+    our close/echo reply went out)."""
+    try:
+        conn.sendall(data)
+    except OSError:
+        pass
+
+
 def recv_exact(conn, n):
     buf = b""
     while len(buf) < n:
@@ -80,7 +90,7 @@ def read_http_request(conn):
     return headers, rest
 
 
-def do_handshake(conn):
+def do_handshake(conn, split101=False):
     headers, leftover = read_http_request(conn)
     key = headers.get(b"sec-websocket-key")
     if not key:
@@ -103,7 +113,16 @@ def do_handshake(conn):
         print("server: negotiated %s" % chosen.decode(), flush=True)
     else:
         print("server: no subprotocol negotiated", flush=True)
-    conn.sendall(resp + b"\r\n")
+    full = resp + b"\r\n"
+    if split101:
+        # Deliberately split the 101 across two writes (at a CRLF
+        # boundary) so the client's handshake read loop has to survive a
+        # short read between the header records (wss:// harness S2).
+        mid = full.index(b"\r\n", len(full) // 3) + 2
+        conn.sendall(full[:mid])
+        conn.sendall(full[mid:])
+    else:
+        conn.sendall(full)
     return chosen == b"binary.ircv3.net", leftover
 
 
@@ -233,7 +252,8 @@ def basic_session(conn):
             if opcode == OP_CLOSE:
                 print("server: close frame received (status %s)" %
                       (payload[:2].hex() if len(payload) >= 2 else "none"), flush=True)
-                conn.sendall(encode_frame(OP_CLOSE, payload[:2] if len(payload) >= 2 else b"\x03\xe8"))
+                safe_sendall(conn, encode_frame(
+                    OP_CLOSE, payload[:2] if len(payload) >= 2 else b"\x03\xe8"))
                 conn.close()
                 print("server: PONG %s, masked %s, echoed %d lines" %
                       ("OK" if pong_seen else "MISSING",
@@ -241,7 +261,7 @@ def basic_session(conn):
                        echo_count), flush=True)
                 return 0 if (pong_seen and reader.masked_seen) else 1
             if opcode == OP_PING:
-                conn.sendall(encode_frame(OP_PONG, payload))
+                safe_sendall(conn, encode_frame(OP_PONG, payload))
                 continue
             if opcode == OP_PONG:
                 if payload == PING_PAYLOAD:
@@ -257,7 +277,7 @@ def basic_session(conn):
                     line = payload.decode("utf-8", "replace")
                     echo_count += 1
                     print("server: got line (%d bytes): %s" % (len(line), line[:60]), flush=True)
-                    conn.sendall(encode_frame(data_op, (":" + line).encode()))
+                    safe_sendall(conn, encode_frame(data_op, (":" + line).encode()))
                 continue
             if opcode == OP_CONT:
                 if not frag_open:
@@ -272,7 +292,7 @@ def basic_session(conn):
                         return 1
                     print("server: fragmented message reassembled OK", flush=True)
                     echo_count += 1
-                    conn.sendall(encode_frame(data_op, (":" + line).encode()))
+                    safe_sendall(conn, encode_frame(data_op, (":" + line).encode()))
                 continue
             print("server: ERROR unknown opcode %d" % opcode, flush=True)
             return 1

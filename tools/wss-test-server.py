@@ -12,9 +12,19 @@ drift; only the listening socket differs.
 A self-signed certificate for 127.0.0.1 is generated on the fly with
 the openssl CLI (cached in /tmp) — no Python packages required.
 
-Usage: wss-test-server.py [port]     (default 9443, binds 127.0.0.1)
+Usage: wss-test-server.py [port] [--mode burst|split-101|byte-dribble]
+
+  burst         (default) send everything in single writes right after
+                the upgrade — the natural TLS 1.3 multi-record flight
+                that makes gnutls_record_recv() return GNUTLS_E_AGAIN
+  split-101     split the HTTP 101 response across two TLS records
+  byte-dribble  send the first data frame one TLS record per byte
+                (deterministic partial-record accumulation)
+
+The default 9443 port and the no-mode invocation are unchanged.
 """
 
+import argparse
 import importlib.util
 import os
 import socket
@@ -36,6 +46,7 @@ FRAG_PART1 = wstest.FRAG_PART1
 FRAG_PART2 = wstest.FRAG_PART2
 FRAG_JOIN = wstest.FRAG_JOIN
 PING_PAYLOAD = wstest.PING_PAYLOAD
+safe_sendall = wstest.safe_sendall
 OP_CONT, OP_TEXT, OP_BIN, OP_CLOSE, OP_PING, OP_PONG = (
     wstest.OP_CONT, wstest.OP_TEXT, wstest.OP_BIN,
     wstest.OP_CLOSE, wstest.OP_PING, wstest.OP_PONG)
@@ -58,7 +69,12 @@ def ensure_cert():
 
 
 def main():
-    port = int(sys.argv[1]) if len(sys.argv) > 1 else 9443
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[1])
+    ap.add_argument("port", nargs="?", type=int, default=9443)
+    ap.add_argument("--mode", choices=["burst", "split-101", "byte-dribble"],
+                    default="burst")
+    args = ap.parse_args()
+    port = args.port
     cert, key = ensure_cert()
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     ctx.load_cert_chain(cert, key)
@@ -79,17 +95,39 @@ def main():
         return 1
     print("server: TLS %s negotiated" % conn.version(), flush=True)
 
-    use_binary, leftover = do_handshake(conn)
-    data_op = OP_BIN if use_binary else OP_TEXT
+    # If the client dies mid-upgrade (e.g. the pre-fix wss:// retry
+    # bug, where the first post-handshake GNUTLS_E_AGAIN was fatal),
+    # the sends below hit a broken pipe: report it cleanly instead of
+    # a traceback so harness runs stay deterministic.
+    try:
+        use_binary, leftover = do_handshake(
+            conn, split101=(args.mode == "split-101"))
+        data_op = OP_BIN if use_binary else OP_TEXT
+        print("server: mode %s" % args.mode, flush=True)
 
-    # three plain lines, one per frame
-    for line in INITIAL_LINES:
-        conn.sendall(encode_frame(data_op, line.encode()))
-    # one fragmented message (tests reassembly)
-    conn.sendall(encode_frame(data_op, FRAG_PART1.encode(), fin=False))
-    conn.sendall(encode_frame(OP_CONT, FRAG_PART2.encode(), fin=True))
-    # a WS-level ping (client must auto-pong)
-    conn.sendall(encode_frame(OP_PING, PING_PAYLOAD))
+        # three plain lines, one per frame
+        frames = [encode_frame(data_op, line.encode())
+                  for line in INITIAL_LINES]
+        if args.mode == "byte-dribble":
+            # one TLS record per byte for the first frame: the client's
+            # ws_read_line() must accumulate a partial frame across many
+            # short TLS reads without losing or tearing it
+            for i in range(len(frames[0])):
+                conn.send(frames[0][i:i + 1])
+            frames = frames[1:]
+        for f in frames:
+            conn.sendall(f)
+        # one fragmented message (tests reassembly)
+        conn.sendall(encode_frame(data_op, FRAG_PART1.encode(), fin=False))
+        conn.sendall(encode_frame(OP_CONT, FRAG_PART2.encode(), fin=True))
+        # a WS-level ping (client must auto-pong)
+        conn.sendall(encode_frame(OP_PING, PING_PAYLOAD))
+    except (BrokenPipeError, ConnectionResetError):
+        print("server: client vanished during upgrade/burst send",
+              flush=True)
+        conn.close()
+        srv.close()
+        return 1
 
     reader = FrameReader(leftover)
     pong_seen = False
@@ -116,7 +154,7 @@ def main():
                 print("server: close frame received (status %s)" %
                       (payload[:2].hex() if len(payload) >= 2 else "none"),
                       flush=True)
-                conn.sendall(encode_frame(
+                safe_sendall(conn, encode_frame(
                     OP_CLOSE, payload[:2] if len(payload) >= 2
                     else b"\x03\xe8"))
                 conn.close()
@@ -127,7 +165,7 @@ def main():
                 srv.close()
                 return 0 if (pong_seen and reader.masked_seen) else 1
             if opcode == OP_PING:
-                conn.sendall(encode_frame(OP_PONG, payload))
+                safe_sendall(conn, encode_frame(OP_PONG, payload))
                 continue
             if opcode == OP_PONG:
                 if payload == PING_PAYLOAD:
@@ -145,8 +183,8 @@ def main():
                     echo_count += 1
                     print("server: got line (%d bytes): %s" %
                           (len(line), line[:60]), flush=True)
-                    conn.sendall(encode_frame(data_op,
-                                              (":" + line).encode()))
+                    safe_sendall(conn, encode_frame(
+                        data_op, (":" + line).encode()))
                 continue
             if opcode == OP_CONT:
                 if not frag_open:
@@ -164,8 +202,8 @@ def main():
                     print("server: fragmented message reassembled OK",
                           flush=True)
                     echo_count += 1
-                    conn.sendall(encode_frame(data_op,
-                                              (":" + line).encode()))
+                    safe_sendall(conn, encode_frame(
+                        data_op, (":" + line).encode()))
                 continue
             print("server: ERROR unknown opcode %d" % opcode, flush=True)
             return 1
