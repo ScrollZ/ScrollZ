@@ -68,6 +68,7 @@ int	connect_to_unix _((int, char *));
 
 /**************************** PATCHED by Flier ******************************/
 #ifdef HAVE_SSL
+#include <errno.h>
 #include <gnutls/x509.h>
 #endif
 
@@ -1846,16 +1847,44 @@ int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char 
 	 **************************************************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 #if defined(HAVE_SSL)
+/*
+ * GnuTLS signals retry conditions (a partial/short TLS record, or a
+ * signal during I/O) with negative error codes and never touches errno,
+ * so websocket.c's errno == EINTR retry logic never sees them and would
+ * tear the connection down on the first GNUTLS_E_AGAIN -- which TLS 1.3
+ * returns routinely right after the handshake, before any application
+ * data has been buffered.  Map the retryable codes onto the EINTR
+ * convention the WebSocket core already speaks (this mirrors the
+ * classic-path fix in SSL_dgets(), commit 1cb2882).  On the blocking
+ * session fd the retried gnutls_record_recv()/gnutls_record_send() wait
+ * for the peer instead of spinning, so an immediate retry is safe
+ * (verified: gnutls_record_recv blocks in read() between AGAIN results,
+ * it does not hot-loop).  Other negative codes -- including
+ * GNUTLS_E_WARNING_ALERT_RECEIVED, which can carry a close_notify
+ * shutdown signal -- stay fatal, as before.
+ */
 static ssize_t
 ws_gnutls_read(void *handle, void *buf, size_t len)
 {
-    return gnutls_record_recv((gnutls_session_t) handle, buf, len);
+    ssize_t n = gnutls_record_recv((gnutls_session_t) handle, buf, len);
+
+    if (n == GNUTLS_E_AGAIN || n == GNUTLS_E_INTERRUPTED) {
+        errno = EINTR;
+        return -1;
+    }
+    return n;
 }
 
 static ssize_t
 ws_gnutls_write(void *handle, const void *buf, size_t len)
 {
-    return gnutls_record_send((gnutls_session_t) handle, buf, len);
+    ssize_t n = gnutls_record_send((gnutls_session_t) handle, buf, len);
+
+    if (n == GNUTLS_E_AGAIN || n == GNUTLS_E_INTERRUPTED) {
+        errno = EINTR;
+        return -1;
+    }
+    return n;
 }
 
 static int
