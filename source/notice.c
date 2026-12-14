@@ -77,7 +77,7 @@ static	void	parse_server_notice _((char *, char *, char *));
 /*
  * parse_note: handles the parsing of irc note messages which are sent as
  * NOTICES.  The notice() function determines which notices are note messages
- * and send that info to parse_note() 
+ * and send that info to parse_note()
  */
 #ifndef LITE
 static	void
@@ -92,7 +92,7 @@ parse_note(char *server, char *line)
 	int	ign1,
 		ign2,
 		level;
- 	time_t	the_time;
+	time_t	the_time;
 
 	flags = next_arg(line, &date);	/* what to do with these flags */
 	nick = next_arg(date, &date);
@@ -106,8 +106,8 @@ parse_note(char *server, char *line)
 		high = &highlight_char;
 	else
 		high = empty_string;
- 	the_time = atol(date);
- 	date = ctime(&the_time);
+	the_time = atol(date);
+	date = ctime(&the_time);
 	date[24] = (char) 0;
 	level = set_lastlog_msg_level(LOG_NOTES);
 	if (do_hook(NOTE_LIST, "%s %s %s %s %s %s", nick, name, flags, date,
@@ -156,7 +156,7 @@ parse_server_notice(char *from, char *to, char *line)
 			return;
 		}
 	}
- 	save_message_from();
+	save_message_from();
 	if (!strncmp(line, "*** Notice --", 13))
 	{
 		message_from((char *) 0, LOG_OPNOTE);
@@ -171,42 +171,42 @@ parse_server_notice(char *from, char *to, char *line)
 	{
 		if (do_hook(SERVER_NOTICE_LIST, "%s %s %s", from, to, line))
 /*************************** PATCHED by Flier ******************************/
-                {
+		{
 #if defined(OPERVISION) && defined(WANTANSI)
-                        if (OperV &&
-                           (get_server_version(from_server)==Server2_11) &&
-                           IsIrcNetOperChannel(to))
-                            OVformat(line,NULL);
-                        else
+			if (OperV &&
+			   (get_server_version(from_server)==Server2_11) &&
+			   IsIrcNetOperChannel(to))
+			    OVformat(line,NULL);
+			else
 #endif
-/***************************************************************************/      
+/***************************************************************************/
 			put_it("%s %s", to, line);
 /**************************** PATCHED by Flier ******************************/
-                }
+		}
 /****************************************************************************/
 	}
 	else
 	{
-		if (get_server_version(parsing_server_index) >= Server2_7 && 
+		if (get_server_version(parsing_server_index) >= Server2_7 &&
 		    *line != '*'  && *line != '#' && strncmp(line, "MOTD ", 4))
 			flag = 1;
 		else
 			flag = 0;
 		if (do_hook(SERVER_NOTICE_LIST, flag ? "%s *** %s"
 						     : "%s %s", from, line))
-/*************************** PATCHED by Flier ******************************/      
+/*************************** PATCHED by Flier ******************************/
 			/*put_it(flag ? "*** %s" : "%s", line);*/
-                        if (strncmp(line,"*** Your host is ",17)) {
+			if (strncmp(line,"*** Your host is ",17)) {
 #if defined(OPERVISION) && defined(WANTANSI)
-                            if (OperV) OVformat(line,NULL);
-                            else
+			    if (OperV) OVformat(line,NULL);
+			    else
 #endif
-                            if (!ServerNotice && strncmp(line, "*** Notice --", 13)) say("%s",line);
-                            else if (ServerNotice) say("%s",line);
-                            else if (ShowFakes && wild_match("*notice*fake*",line))
-                                HandleFakes(line,from,from_server);
-                        }
-/***************************************************************************/      
+			    if (!ServerNotice && strncmp(line, "*** Notice --", 13)) say("%s",line);
+			    else if (ServerNotice) say("%s",line);
+			    else if (ShowFakes && wild_match("*notice*fake*",line))
+				HandleFakes(line,from,from_server);
+			}
+/***************************************************************************/
 	}
 	if ((parsing_server_index == primary_server) &&
 			((sscanf(line, "*** There are %d users on %d servers",
@@ -220,21 +220,21 @@ parse_server_notice(char *from, char *to, char *line)
 			say("Trying better populated server...");
 			get_connected(parsing_server_index + 1, 0);
 		}
-        }
+	}
 #ifdef BROKEN_SCANF
 	else if (!strncmp(line, "*** Your host is ", 17))
 #else
 	else if ((sscanf(line, "*** Your host is %80s running version %20s",
 			server, version) == 2))
 #endif /* BROKEN_SCANF */
-        {
+	{
 		if (get_server_version(parsing_server_index) < Server2_8)
 			got_initial_version(line);
-        }
+	}
 	if (lastlog_level)
 	{
 		set_lastlog_msg_level(lastlog_level);
- 		restore_message_from();
+		restore_message_from();
 	}
 }
 
@@ -250,7 +250,7 @@ parse_notice(char *from, char **Args)
 		not_from_server = 1;
 	char	*line;
 /**************************** Patched by Flier ******************************/
-        char    *stampbuf = TimeStamp(2);
+	char    *stampbuf = TimeStamp(2);
 /****************************************************************************/
 
 	PasteArgs(Args, 1);
@@ -260,7 +260,7 @@ parse_notice(char *from, char **Args)
 		return;
 	if (*to)
 	{
- 		save_message_from();
+		save_message_from();
 		if (is_channel(to))
 		{
 			message_from(to, LOG_NOTICE);
@@ -293,7 +293,7 @@ parse_notice(char *from, char **Args)
 					if (strncmp(line, "*/", 2) == 0)
 					{
 						parse_note(from, line + 1);
- 						goto out;
+						goto out;
 					}
 #endif
 				}
@@ -305,7 +305,7 @@ parse_notice(char *from, char **Args)
 					line = do_notice_ctcp(from, to, line);
 					if (*line == '\0')
 					{
- 						goto out;
+						goto out;
 					}
 					level = set_lastlog_msg_level(LOG_NOTICE);
 /**************************** PATCHED by Flier ******************************/
@@ -313,54 +313,54 @@ parse_notice(char *from, char **Args)
 					no_flooding = check_flooding(from, to, NOTICE_FLOOD, line);
 /****************************************************************************/
 
- 					if (sed == 0 || do_hook(ENCRYPTED_NOTICE_LIST, "%s %s %s", from, to, line))
+					if (sed == 0 || do_hook(ENCRYPTED_NOTICE_LIST, "%s %s %s", from, to, line))
 					{
 /**************************** Patched by Flier ******************************/
-                                                int iscrypted = 0;
+						int iscrypted = 0;
 /****************************************************************************/
 
 						if (type == NOTICE_LIST)
 						{
 /**************************** PATCHED by Flier ******************************/
-                                                        if (HandleNotice(from, line, FromUserHost, 0, to,
-                                                                         &iscrypted))
+							if (HandleNotice(from, line, FromUserHost, 0, to,
+									 &iscrypted))
 /****************************************************************************/
 							if (no_flooding &&
 							    do_hook(type, "%s %s", from, line))
 /**************************** PATCHED by Flier ******************************/
 								/*put_it("%s-%s-%s %s", high, from, high, line);*/
-                                                                HandleNotice(from, line, FromUserHost, 1, to,
-                                                                             &iscrypted);
+								HandleNotice(from, line, FromUserHost, 1, to,
+									     &iscrypted);
 /****************************************************************************/
 						}
 						else
 						{
 /**************************** PATCHED by Flier ******************************/
-                                                        if (HandleNotice(from, line, FromUserHost, 0, to,
-                                                                         &iscrypted))
+							if (HandleNotice(from, line, FromUserHost, 0, to,
+									 &iscrypted))
 /****************************************************************************/
 							if (no_flooding &&
 							    do_hook(type, "%s %s %s", from, to, line))
 /**************************** Patched by Flier ******************************/
 								/*put_it("%s-%s:%s-%s %s", high, from, to, high, line);*/
-                                                        {
-                                                            char *cstr = empty_string;
-                                                            
-                                                            if (iscrypted == 2) cstr = "[*]";
-                                                            else if (iscrypted) cstr = "[!]";
-                                                            put_it("%s%s%s-%s:%s-%s %s",
-                                                                   cstr, stampbuf, high, from, to, high, line);
-                                                        }
-                                                        if (ChanLog) {
-                                                            ChannelList *chan;
+							{
+							    char *cstr = empty_string;
 
-                                                            chan = lookup_channel(to, parsing_server_index, 0);
-                                                            if (chan && chan->ChanLog) {
-                                                                char tmpbuf3[mybufsize];
+							    if (iscrypted == 2) cstr = "[*]";
+							    else if (iscrypted) cstr = "[!]";
+							    put_it("%s%s%s-%s:%s-%s %s",
+								   cstr, stampbuf, high, from, to, high, line);
+							}
+							if (ChanLog) {
+							    ChannelList *chan;
 
-                                                                snprintf(tmpbuf3, sizeof(tmpbuf3), "-%s- %s", from, line);
-                                                                ChannelLogSave(tmpbuf3, chan);
-                                                            }
+							    chan = lookup_channel(to, parsing_server_index, 0);
+							    if (chan && chan->ChanLog) {
+								char tmpbuf3[mybufsize];
+
+								snprintf(tmpbuf3, sizeof(tmpbuf3), "-%s- %s", from, line);
+								ChannelLogSave(tmpbuf3, chan);
+							    }
     }
 /****************************************************************************/
 						}
@@ -373,13 +373,13 @@ parse_notice(char *from, char **Args)
 				}
 			}
 		}
-		else 
- 			parse_server_notice(from, type == PUBLIC_NOTICE_LIST ? to : 0, line);
+		else
+			parse_server_notice(from, type == PUBLIC_NOTICE_LIST ? to : 0, line);
 	}
 	else
 		put_it("%s", line + 1);
 out:
- 	restore_message_from();
+	restore_message_from();
 }
 
 /*
@@ -394,12 +394,12 @@ load_ircrc(void)
 		return;
 	if (access(ircrc_file, R_OK) == 0)
 	{
- 		char lbuf[BIG_BUFFER_SIZE+1];
+		char lbuf[BIG_BUFFER_SIZE+1];
 
- 		strmcpy(lbuf,ircrc_file,BIG_BUFFER_SIZE);
- 		strmcat(lbuf," ",BIG_BUFFER_SIZE);
- 		strmcat(lbuf,args_str,BIG_BUFFER_SIZE);
- 		load(empty_string, lbuf, empty_string);
+		strmcpy(lbuf,ircrc_file,BIG_BUFFER_SIZE);
+		strmcat(lbuf," ",BIG_BUFFER_SIZE);
+		strmcat(lbuf,args_str,BIG_BUFFER_SIZE);
+		load(empty_string, lbuf, empty_string);
 	}
 	else if (get_int_var(NOVICE_VAR))
 		say("If you have not already done so, please read the new user information with /HELP NEWUSER");
@@ -435,11 +435,11 @@ load_ircquick(void)
 void
 got_initial_version(char *line)
 {
- 	char	server[256],
+	char	server[256],
 		version[256];
 	char	*s, c;
 /**************************** Patched by Flier ******************************/
-        int     was_connected;
+	int     was_connected;
 /****************************************************************************/
 
 	/*
@@ -450,7 +450,7 @@ got_initial_version(char *line)
 #ifdef BROKEN_SCANF
 	if (strncmp(line, "*** Your host is ", 17))
 		return;
- 	strncpy(server, &line[17], 256);
+	strncpy(server, &line[17], 256);
 
 	server[79] = 0;
 	if (s = index(server, ','))
@@ -466,25 +466,25 @@ got_initial_version(char *line)
 			strncpy(version, &s[17], 255);
 			version[255] = 0;
 		}
-                else return;
+		else return;
 	}
 	else return;
 #else
- 	if ((sscanf(line, "*** Your host is %256s running version %255s",
- 			server, version)) != 2) {
- 		yell("This server has a non-standard connection message!");
- 		strcpy(version, "2.9");
- 		strcpy(server, server_list[parsing_server_index].name);
- 	}
+	if ((sscanf(line, "*** Your host is %255s running version %255s",
+			server, version)) != 2) {
+		yell("This server has a non-standard connection message!");
+		strcpy(version, "2.9");
+		strcpy(server, server_list[parsing_server_index].name);
+	}
 	else if ((c = server[strlen(server) - 1]) == ',' || c == '.')
 		server[strlen(server) - 1] = '\0';
 #endif /* BROKEN_SCANF */
 	attempting_to_connect--;
 /**************************** PATCHED by Flier ******************************/
-        /* attempting_to_connect is broken if we are connecting to multiple
-           servers simoultaneously -> correct the value apropriately */
-        if (attempting_to_connect < 0) attempting_to_connect = 0;
-        was_connected = server_list[parsing_server_index].connected;
+	/* attempting_to_connect is broken if we are connecting to multiple
+	   servers simoultaneously -> correct the value apropriately */
+	if (attempting_to_connect < 0) attempting_to_connect = 0;
+	was_connected = server_list[parsing_server_index].connected;
 /****************************************************************************/
 	set_server_motd(parsing_server_index, 1);
 	server_is_connected(parsing_server_index, 1);
@@ -506,39 +506,39 @@ got_initial_version(char *line)
 	else if (!strncmp(version, "2.10", 4))
 		set_server_version(parsing_server_index, Server2_10);
 /**************************** Patched by Flier ******************************/
-        /* this is here so we can identify Freenode servers */
-        else if (strstr(version, "hyperion"))
-                set_server_version(parsing_server_index, Server2_90);
-        else if (!strncmp(version, "2.11", 4))
-                set_server_version(parsing_server_index, Server2_11);
-        else
-                set_server_version(parsing_server_index, Server2_12);
+	/* this is here so we can identify Freenode servers */
+	else if (strstr(version, "hyperion"))
+		set_server_version(parsing_server_index, Server2_90);
+	else if (!strncmp(version, "2.11", 4))
+		set_server_version(parsing_server_index, Server2_11);
+	else
+		set_server_version(parsing_server_index, Server2_12);
 /****************************************************************************/
 	malloc_strcpy(&server_list[parsing_server_index].version_string, version);
 	set_server_itsname(parsing_server_index, server);
 /**************************** Patched by Flier ******************************/
-        /* reinstate oper mode if password is stored */
+	/* reinstate oper mode if password is stored */
 #ifdef BLAXTHOS
-        if (EncryptPassword && OperNick && OperPassword) {
-            char nickbuf[mybufsize];
-            char passbuf[mybufsize];
+	if (EncryptPassword && OperNick && OperPassword) {
+	    char nickbuf[mybufsize];
+	    char passbuf[mybufsize];
 
-            say("Reinstating OPER mode with stored password");
-            DecryptString(nickbuf, OperNick, EncryptPassword, sizeof(nickbuf) - 1, 1);
-            DecryptString(passbuf, OperPassword, EncryptPassword, sizeof(passbuf) - 1, 1);
-            send_to_server("OPER %s %s", nickbuf, passbuf);
-            bzero(nickbuf, strlen(nickbuf));
-            bzero(passbuf, strlen(passbuf));
-        }
+	    say("Reinstating OPER mode with stored password");
+	    DecryptString(nickbuf, OperNick, EncryptPassword, sizeof(nickbuf) - 1, 1);
+	    DecryptString(passbuf, OperPassword, EncryptPassword, sizeof(passbuf) - 1, 1);
+	    send_to_server("OPER %s %s", nickbuf, passbuf);
+	    bzero(nickbuf, strlen(nickbuf));
+	    bzero(passbuf, strlen(passbuf));
+	}
 #endif
-        /* read above, we already parsed this so skip it this time since
-           it will corrupt all server information we stored in previous
-           pass */
-        if (was_connected) {
-            do_hook(CONNECT_LIST, "%s %d", get_server_name(parsing_server_index),
-                    get_server_port(parsing_server_index));
-            return;
-        }
+	/* read above, we already parsed this so skip it this time since
+	   it will corrupt all server information we stored in previous
+	   pass */
+	if (was_connected) {
+	    do_hook(CONNECT_LIST, "%s %d", get_server_name(parsing_server_index),
+		    get_server_port(parsing_server_index));
+	    return;
+	}
 /****************************************************************************/
 	if (get_int_var(AUTO_RECONNECT_CHANNELS_VAR))
 		reconnect_all_channels(parsing_server_index);
