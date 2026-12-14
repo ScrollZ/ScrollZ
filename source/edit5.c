@@ -2587,7 +2587,7 @@ void PrintSynch(ChannelList *chan)
         timenow.tv_usec = timenow.tv_usec-chan->time.tv_usec + 1000000;
         timenow.tv_sec--;
     }
-    snprintf(tmpbuf2,sizeof(tmpbuf2), "%06ld", timenow.tv_usec);
+    snprintf(tmpbuf2,sizeof(tmpbuf2), "%06ld", (long) timenow.tv_usec);
     tmpbuf2[3] = '\0';
     snprintf(tmpbuf1,sizeof(tmpbuf1), "%ld.%s", timenow.tv_sec, tmpbuf2);
 #ifndef CELEHOOK
@@ -4242,5 +4242,6 @@ int InitColor(char **colorstr, char **colorseq, int colornum, int append)
         malloc_strcpy(colorstr, colorname);
         malloc_strcpy(colorseq, Colors[colornum]);
     }
+    return(1);
 }
 #endif /* WANTANSI */

@@ -297,6 +297,12 @@ if test "x$enable_utf8" = "xyes" ; then
   if test -n "$openbsd"; then
      LIBS="$LIBS -liconv"
   fi
+  dnl macOS keeps iconv in libiconv rather than libSystem
+  case "`uname -s`" in
+    Darwin*)
+      LIBS="$LIBS -liconv"
+      ;;
+  esac
 fi
 
 AC_CHECK_HEADERS(sys/un.h sys/select.h sys/fcntl.h sys/ioctl.h sys/file.h sys/time.h sys/wait.h sys/twg_config.h sys/ptem.h sys/uio.h)dnl sys/ ones
@@ -387,7 +393,11 @@ if test x$ac_cv_func_getsid != xyes && test x$ac_cv_func_getpgid != xyes
 then
   AC_MSG_CHECKING(if getpgrp takes an argument)
   AC_TRY_RUN([
-main()
+#include <sys/types.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
+int main()
 {
   int pid;
   int pgid;
@@ -520,6 +530,8 @@ echo checking for reliable signals
 AC_TRY_RUN([
 #include <sys/types.h>
 #include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 #ifndef SIGCHLD
 # define SIGCHLD SIGCLD
@@ -530,15 +542,13 @@ AC_TRY_RUN([
 
 int got;
 
-#ifdef SIGVOID
 void
-#endif
-hand()
+hand(int sig)
 {
   got++;
 }
 
-main()
+int main()
 {
   (void)signal(SIGCHLD, hand);
   kill(getpid(), SIGCHLD);
@@ -576,7 +586,8 @@ AC_MSG_CHECKING(for errno declaration)
 AC_TRY_RUN([
 #include <sys/types.h>
 #include <errno.h>
-main()
+#include <stdlib.h>
+int main()
 {
   int i = errno;
   exit(0);
@@ -595,9 +606,10 @@ AC_TRY_RUN([
 #include <sys/types.h>
 #include <stdio.h>
 #include <errno.h>
-main()
+#include <stdlib.h>
+int main()
 {
-  char *s = sys_errlist[0];
+  const char *s = sys_errlist[0];
   exit(0);
 }
 ],
@@ -623,7 +635,8 @@ dnl
 
 AC_MSG_CHECKING(for a 32 bit integer)
 AC_TRY_RUN([
-main()
+#include <stdlib.h>
+int main()
 {
   if (4 == sizeof(unsigned long))
     exit(0);
@@ -633,7 +646,8 @@ main()
   AC_MSG_RESULT(unsigned long)
   AC_DEFINE(UNSIGNED_LONG32),
   AC_TRY_RUN([
-main()
+#include <stdlib.h>
+int main()
 {
   if (4 == sizeof(unsigned int))
     exit(0);
@@ -668,7 +682,8 @@ AC_CHECK_LIB(resolv, gethostbyname,
   LIBS="$LIBS -lresolv"
   AC_TRY_RUN([
 #include <netdb.h>
-main()
+#include <stdlib.h>
+int main()
 {
   struct hostent *hp;
 
@@ -1185,8 +1200,9 @@ AC_TRY_RUN([
 #include <string.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <stdlib.h>
 
-main()
+int main()
 {
   int passive, gaierr, inet4 = 0, inet6 = 0;
   struct addrinfo hints, *ai, *aitop;
@@ -1294,7 +1310,6 @@ AC_TRY_LINK([
   int i;
 
   i = sa.sa_len;
-  exit(0);
 ],
   AC_DEFINE(HAVE_SOCKADDR_SA_LEN)
   AC_MSG_RESULT(yes),

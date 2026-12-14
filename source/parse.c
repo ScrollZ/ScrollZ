@@ -802,7 +802,7 @@ p_privmsg(char *from, char **Args)
         if (FloodProt > 1 && flood_type == MSG_FLOOD) {
             snprintf(tmpbuf, sizeof(tmpbuf), "%s!%s", from, FromUserHost);
             tmpfriend = CheckUsers(tmpbuf, NULL);
-            if (!tmpfriend || (tmpfriend && !(tmpfriend->privs) & FLNOFLOOD)) {
+            if (!tmpfriend || (tmpfriend && !((tmpfriend->privs) & FLNOFLOOD))) {
                 if (timenow > LastMsgTime + FloodSeconds) {
                     LastMsgTime = timenow;
                     NumberMessages = 1;
@@ -1189,7 +1189,7 @@ p_pong(char *from, char **ArgList)
                         timenow.tv_sec--;
                     }
 #ifdef WANTANSI
-                    snprintf(tmpbuf,sizeof(tmpbuf),"%06ld",timenow.tv_usec);
+                    snprintf(tmpbuf,sizeof(tmpbuf),"%06ld",(long) timenow.tv_usec);
                     tmpbuf[3]='\0';
                     say("Server pong from %s%s%s received in %s%ld.%s%s seconds",
                         CmdsColors[COLCSCAN].color1,ArgList[0],Colors[COLOFF],

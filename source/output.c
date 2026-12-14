@@ -119,7 +119,7 @@ put_file(char *filename)
 	{
 		while (fgets(line, 1024, fp))
 		{
-			if (line && *line)
+			if (*line)
 			{
  				if ((len = strlen(line)))
  				{

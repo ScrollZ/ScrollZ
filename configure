@@ -3699,6 +3699,12 @@ if test "x$enable_utf8" = "xyes" ; then
   if test -n "$openbsd"; then
      LIBS="$LIBS -liconv"
   fi
+  # macOS keeps iconv in libiconv rather than libSystem
+  case "`uname -s`" in
+    Darwin*)
+      LIBS="$LIBS -liconv"
+      ;;
+  esac
 fi
 
 { $as_echo "$as_me:${as_lineno-$LINENO}: checking for ANSI C header files" >&5
@@ -4513,7 +4519,11 @@ else
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-main()
+#include <sys/types.h>
+#include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
+int main()
 {
   int pid;
   int pgid;
@@ -5174,6 +5184,8 @@ else
 
 #include <sys/types.h>
 #include <signal.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 #ifndef SIGCHLD
 # define SIGCHLD SIGCLD
@@ -5184,15 +5196,13 @@ else
 
 int got;
 
-#ifdef SIGVOID
 void
-#endif
-hand()
+hand(int sig)
 {
   got++;
 }
 
-main()
+int main()
 {
   (void)signal(SIGCHLD, hand);
   kill(getpid(), SIGCHLD);
@@ -5276,7 +5286,8 @@ else
 
 #include <sys/types.h>
 #include <errno.h>
-main()
+#include <stdlib.h>
+int main()
 {
   int i = errno;
   exit(0);
@@ -5309,9 +5320,10 @@ else
 #include <sys/types.h>
 #include <stdio.h>
 #include <errno.h>
-main()
+#include <stdlib.h>
+int main()
 {
-  char *s = sys_errlist[0];
+  const char *s = sys_errlist[0];
   exit(0);
 }
 
@@ -5362,7 +5374,8 @@ else
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-main()
+#include <stdlib.h>
+int main()
 {
   if (4 == sizeof(unsigned long))
     exit(0);
@@ -5382,7 +5395,8 @@ else
   cat confdefs.h - <<_ACEOF >conftest.$ac_ext
 /* end confdefs.h.  */
 
-main()
+#include <stdlib.h>
+int main()
 {
   if (4 == sizeof(unsigned int))
     exit(0);
@@ -5628,7 +5642,8 @@ else
 /* end confdefs.h.  */
 
 #include <netdb.h>
-main()
+#include <stdlib.h>
+int main()
 {
   struct hostent *hp;
 
@@ -6679,8 +6694,9 @@ else
 #include <string.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <stdlib.h>
 
-main()
+int main()
 {
   int passive, gaierr, inet4 = 0, inet6 = 0;
   struct addrinfo hints, *ai, *aitop;
@@ -6803,7 +6819,6 @@ main ()
   int i;
 
   i = sa.sa_len;
-  exit(0);
 
   ;
   return 0;

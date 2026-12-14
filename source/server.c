@@ -434,7 +434,7 @@ a_hack:
 						{
 							clean_whois_queue();
 							window_check_servers();
-							if (!connected_to_server);
+							if (!connected_to_server)
 								say("Use /SERVER to connect to a server");
 							times = 0;
   						}
@@ -877,7 +877,7 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
 			{
 				*(ptr++) = (char) 0;
 				if (strlen(ptr) == 0)
-					*password = '\0';
+					*password = (char *) 0;
 				else
 				{
 					*password = ptr;
