@@ -4376,6 +4376,11 @@ if test "x$enable_utf8" = "xyes" ; then
   if test -n "$openbsd"; then
      LIBS="$LIBS -liconv"
   fi
+    case "`uname -s`" in
+    Darwin*)
+      LIBS="$LIBS -liconv"
+      ;;
+  esac
 fi
 
 ac_header= ac_cache=

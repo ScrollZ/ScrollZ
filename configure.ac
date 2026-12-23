@@ -309,6 +309,12 @@ if test "x$enable_utf8" = "xyes" ; then
   if test -n "$openbsd"; then
      LIBS="$LIBS -liconv"
   fi
+  dnl macOS keeps iconv in libiconv rather than libSystem
+  case "`uname -s`" in
+    Darwin*)
+      LIBS="$LIBS -liconv"
+      ;;
+  esac
 fi
 
 AC_CHECK_HEADERS([sys/un.h sys/select.h sys/fcntl.h sys/ioctl.h sys/file.h sys/time.h sys/wait.h sys/twg_config.h sys/ptem.h sys/uio.h])dnl sys/ ones
