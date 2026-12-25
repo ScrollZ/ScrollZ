@@ -44,7 +44,6 @@
 
 #include "ircaux.h"
 #include "hook.h"
-#include "crypt.h"
 #include "ctcp.h"
 #include "vars.h"
 #include "server.h"
@@ -100,9 +99,6 @@ static	char	CTCP_Reply_Buffer[BIG_BUFFER_SIZE + 1] = "";
 static	void	do_new_notice_ctcp _((char *, char *, char **, char *));
 
 /* forward declarations for the built in CTCP functions */
-#ifndef LITE
-static	char	*do_crypto _((CtcpEntry *, char *, char *, char *));
-#endif
 static	char	*do_version _((CtcpEntry *, char *, char *, char *));
 static	char	*do_clientinfo _((CtcpEntry *, char *, char *, char *));
 static	char	*do_echo _((CtcpEntry *, char *, char *, char *));
@@ -157,16 +153,6 @@ static CtcpEntry ctcp_cmd[] =
 		CTCP_VERBOSE, do_echo },
         { "ECHO", 	"returns the arguments it receives",
                 CTCP_VERBOSE, do_echo },
-#ifndef LITE
-	{ CAST_STRING, UP("contains CAST-128 strongly encrypted data, CBC mode"),
-		CTCP_SHUTUP | CTCP_NOREPLY, do_crypto },
-#if 0
-	{ RIJNDAEL_STRING, UP("contains rijndael (AES) strongly encrypted data, CBC mode"),
-		CTCP_SHUTUP | CTCP_NOREPLY, do_crypto },
-#endif
-	{ SED_STRING, UP("contains simple weekly encrypted data"),
-		CTCP_SHUTUP | CTCP_NOREPLY, do_crypto },
-#endif
 /**************************** PATCHED by Flier ******************************/
 #define CTCP_INVITE
         { "INVITE",     "invites user to a channel",
@@ -1054,47 +1040,6 @@ char *do_cdcc(CtcpEntry *ctcp, char *from, char *to, char *args)
 /***********************************************************************/
 
 /*
- * do_crypto: performs the ecrypted data trasfer for ctcp.  Returns in a
- * malloc string the decryped message (if a key is set for that user) or the
- * text "[ENCRYPTED MESSAGE]"
- */
-#ifndef LITE
-static	char	*
-do_crypto(CtcpEntry *ctcp,  char *from,  char *to,  char *args)
-{
-	crypt_key *key;
- 	char	*crypt_who,
-		*msg;
-	char	*ret = NULL;
-
-	if (is_channel(to))
-		crypt_who = to;
-	else
-		crypt_who = from;
-	if ((key = is_crypted(crypt_who)) && (msg = crypt_msg(args, key, 0)))
-	{
-		/* this doesn't work ...
-		   ... when it does, set this to 0 ... */
-		static	int	the_youth_of_america_on_elle_esse_dee = 1;
-
-		malloc_strcpy(&ret, msg);
-		/*
-		 * since we are decrypting, run it through do_ctcp() again
-		 * to detect embeded CTCP messages, in an encrypted message.
-		 * we avoid recusing here more than once.
-		 */
-		if (the_youth_of_america_on_elle_esse_dee++ == 0)
-			ret = do_ctcp(from, to, ret);
-		the_youth_of_america_on_elle_esse_dee--;
-		sed = 1;
-	}
-	else
-		malloc_strcpy(&ret, "[ENCRYPTED MESSAGE]");
-	return (ret);
-}
-#endif
-
-/*
  * do_clientinfo: performs the CLIENTINFO CTCP.  If cmd is empty, returns the
  * list of all CTCPs currently recognized by IRCII.  If an arg is supplied,
  * it returns specific information on that CTCP.  If a matching CTCP is not
@@ -1354,7 +1299,7 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
 #ifdef HAVE_ICONV_H
         if (get_int_var(HIGH_ASCII_VAR)) thing = "\342\210\236";
 #else
-        if (get_int_var(HIGH_ASCII_VAR)) thing = "ì";
+        if (get_int_var(HIGH_ASCII_VAR)) thing = "ï¿½";
 #endif /* HAVE_ICONV_H */
         else thing = "*";
         if (Stamp == 2) func = say;
@@ -1436,7 +1381,7 @@ do_atmosphere(CtcpEntry *ctcp,  char *from,  char *to,  char *cmd)
                         }
                         if (foundar &&
                             (ARinWindow == 3 ||
-                            (ARinWindow && chan->window != curr_scr_win))) {
+                            (ARinWindow && chan && chan->window != curr_scr_win))) {
 #ifdef WANTANSI
                             snprintf(tmpbuf1, sizeof(tmpbuf1),
                                     "<%s%s%s> %s%s%s %s%s%s",
@@ -1872,6 +1817,12 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 /**************************** PATCHED by Flier *****************************/
         int     isitme;
         char    tmpbuf1[mybufsize/32];
+ /**** PATCHED (static analysis) ****
+	 * `buf` used to be declared inside the PING branch below, but `args`
+	 * keeps pointing at it after that block ends (use-after-scope).
+	 * Move it to function scope so it stays alive for the whole function.
+	 ***************************************************************/
+        char    buf[mybufsize/16];
 #ifdef WANTANSI
         char    cnbuf[COLORIZED_NICK_LEN];
 #endif
@@ -1931,7 +1882,7 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
 				   (long) timediff, (timediff == 1) ? "" : "s");
 				args = buf;*/
                                 char *tmpstr=(char *) 0;
-				char buf[mybufsize/16];
+				/* `buf` now declared at function scope (fix) */
                                 struct timeval timeofday;
 
                                 gettimeofday(&timeofday,NULL);

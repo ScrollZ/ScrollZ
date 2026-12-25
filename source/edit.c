@@ -47,7 +47,6 @@
 #include "ircterm.h"
 #include "server.h"
 #include "edit.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "lastlog.h"
@@ -605,9 +604,6 @@ IrcCommand irc_command[] =
 	{ "ECHO",	NULL,		my_echo,		0 },
   { "EGO", 		"EGO", 		OnOffCommand, 		0 },
   { "ENCRMSG",		NULL, 		EncryptMsg, 		0 },
-#ifndef LITE
-	{ "ENCRYPT",	NULL,		(void (*)(char *, char *, char *))encrypt_cmd,		0 },
-#endif
   { "ETDELIM",		NULL, 		TopicDelimiter, 	0 },
   { "ETOPIC",		NULL, 		ExtendTopic, 		0 },
 	{ "EVAL",	NULL,		evalcmd,		0 },
@@ -1792,10 +1788,15 @@ e_channel(char *command, char *args, char *subargs)
 			malloc_strcpy(&chanstr, chan);
 			chan = chanstr;
 
-			if (get_int_var(NOVICE_VAR))
-				chanstr = strtok(chanstr, ",");
-
 			ptr = strtok(chanstr, ",");
+			if (ptr && get_int_var(NOVICE_VAR))
+				ptr = strtok(ptr, ",");
+			if (ptr == NULL)
+			{
+				new_free(&chan);
+				restore_message_from();
+				return;
+			}
 /**************************** PATCHED by Flier ******************************/
                         ptr = fix_channel(ptr);
 			/*if ((ptr = do_channel(ptr, force)) && *ptr)*/
@@ -2573,8 +2574,10 @@ e_privmsg(char *command, char *args, char *subargs)
                         say("You have to specify a server with -server");
                         return;
                     }
-                    if ((nick = next_arg(args, &args)) == NULL)
+                    if ((nick = next_arg(args, &args)) == NULL) {
                         say("You must specify a nickname or channel!");
+                        return;
+                    }
                     i = find_in_server_list(server, 0, NULL);
                     if (i == -1) {
                         say("Server %s not found", server);
@@ -2848,9 +2851,6 @@ send_channel_1arg(char *command, char *args, char *subargs)
 void
 send_text(char *org_nick, char *line, char *command)
 {
-#ifndef LITE
- 	crypt_key	*key;
-#endif
  	char 	*ptr,
 		*free_nick,
 		*nick = NULL;
@@ -3020,18 +3020,6 @@ send_text(char *org_nick, char *line, char *command)
                         }
 /****************************************************************************/
 			set_lastlog_msg_level(lastlog_level);
-#ifndef LITE
-			if ((key = is_crypted(nick)) != 0)
-			{
-				char	*crypt_line;
-
-				if ((crypt_line = crypt_msg(line, key, 1)))
-					/* encrypted line: splitting would break
-					 * per-line decryption, so send it whole */
-					send_to_server("%s %s :%s", command, nick, crypt_line);
-				continue;
-			}
-#endif
 /**************************** PATCHED by Flier ******************************/
                         strmcpy(tmpbuf, line, sizeof(tmpbuf));
                         if (EncryptMessage(tmpbuf, nick)) {
@@ -3151,18 +3139,6 @@ send_text(char *org_nick, char *line, char *command)
                             }
                         }
 /****************************************************************************/
-#ifndef LITE
-			if ((key = is_crypted(nick)) != NULL)
-			{
-				char	*crypt_line;
-
-				if ((crypt_line = crypt_msg(line, key, 1)))
-					/* encrypted line: splitting would break
-					 * per-line decryption, so send it whole */
-					send_to_server("%s %s :%s", command ? command : "PRIVMSG", nick, crypt_line);
-				continue;
-			}
-#endif
 			set_lastlog_msg_level(lastlog_level);
 /**************************** PATCHED by Flier ******************************/
                         strmcpy(tmpbuf, line, sizeof(tmpbuf));
@@ -3758,6 +3734,7 @@ load(char *command, char *args, char *subargs)
 					if (expanded)
 						new_free(&expanded);
 					expanded = expand_z;
+					expand_z = NULL;
 				}
 				else
 					new_free(&expand_z);
@@ -4648,7 +4625,7 @@ extern	void
 execute_timer(void)
 {
 	struct timeval current;
-	TimerList *next;
+	TimerList *timer;
 	int	old_in_on_who,
  		old_server = from_server;
 
@@ -4658,25 +4635,26 @@ execute_timer(void)
 	        || (PendingTimers->time == current.tv_sec
 	        &&  PendingTimers->microseconds <= current.tv_usec)))
 	{
+		/* unlink first so re-entrant calls cannot touch this timer */
+		timer = PendingTimers;
+		PendingTimers = timer->next;
 		old_in_on_who = in_on_who;
-		in_on_who = PendingTimers->in_on_who;
-		current_exec_timer = PendingTimers->ref;
- 		save_message_from();
- 		(void)message_from_level(LOG_CURRENT);
-		if (PendingTimers->server >= 0)
-			from_server = PendingTimers->server;
+		in_on_who = timer->in_on_who;
+		current_exec_timer = timer->ref;
+			save_message_from();
+			(void)message_from_level(LOG_CURRENT);
+		if (timer->server >= 0)
+			from_server = timer->server;
 /**************************** PATCHED by Flier ******************************/
-                /*parse_command(PendingTimers->command, 0, empty_string);*/
-                if (PendingTimers->func) PendingTimers->func(PendingTimers->command);
-                else parse_command(PendingTimers->command, 0, empty_string);
+		              /*parse_command(timer->command, 0, empty_string);*/
+		              if (timer->func) timer->func(timer->command);
+		              else parse_command(timer->command, 0, empty_string);
 /****************************************************************************/
-                from_server = old_server;
+		              from_server = old_server;
 		restore_message_from();
 		current_exec_timer = -1;
-		new_free(&PendingTimers->command);
-		next = PendingTimers->next;
-		new_free(&PendingTimers);
-		PendingTimers = next;
+		new_free(&timer->command);
+		new_free(&timer);
 		in_on_who = old_in_on_who;
 	}
 }

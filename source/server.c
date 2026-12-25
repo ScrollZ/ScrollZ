@@ -46,7 +46,13 @@
 int	connect_to_unix _((int, char *));
 #endif /* HAVE_SYS_UN_H */
 
+/**** inet_pton()/address helpers for certificate name
+	 * matching (peer_cert_matches_name()). ****/
+#include <arpa/inet.h>
+#include <netinet/in.h>
+
 #include "server.h"
+#include "sasl.h"
 #include "screen.h"
 #include "ircaux.h"
 #include "whois.h"
@@ -63,11 +69,14 @@ int	connect_to_unix _((int, char *));
 
 /**************************** PATCHED by Flier ******************************/
 #ifdef HAVE_SSL
+#include <errno.h>
 #include <gnutls/x509.h>
 #endif
 
 #include "myvars.h"
 #include "trace.h"
+/**** WebSocket (IRCv3 ws://) support ****/
+#include "websocket.h"
 
 extern void HandleClosedConn _((int, char *));
 extern int  CheckServer _((int));
@@ -77,6 +86,22 @@ extern char *FormatServerName _((char *));
 
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 int SSLconnect = 0;
+#endif
+/**** WebSocket (IRCv3 ws://) support ******************************
+	 * Set by /server when a ws:// URI is given; consumed by
+	 * connect_to_server_direct().
+	 **************************************************************/
+int WSconnect = 0;
+/* Request path from the ws[s]://host/path of the pending /server command,
+   consumed together with WSconnect by connect_to_server_direct(). */
+static char WSpath[WS_MAX_PATH + 1];
+/**** WebSocket (IRCv3 wss://) support *****************************
+	 * Set by /server when a wss:// URI is given: the connection is
+	 * upgraded to TLS (before the WebSocket handshake) and defaults
+	 * to port 443 when no port is given.
+	 **************************************************************/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+int WSSconnect = 0;
 #endif
 /****************************************************************************/
 
@@ -171,6 +196,9 @@ close_server(int server_index, char *message)
 /**************************** PATCHED by Flier ******************************/
  		server_list[i].umodeflags = 0;
  		server_list[i].umodeflags2 = 0;
+		/**** PATCHED by Flier: SASL cleanup on disconnect ****/
+		sasl_free(i);
+	/****************************************************************************/
                 if (server_list[i].ConnectTime) {
                     int timedays, timehours, timeminutes;
                     time_t timediff = time((time_t *) 0) - server_list[i].ConnectTime;
@@ -197,7 +225,12 @@ close_server(int server_index, char *message)
 			if (message && *message)
 			{
 				snprintf(buffer, sizeof buffer, "QUIT :%s\n", message);
-/**************************** Patched by Flier ******************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+				if (server_list[i].ws_mode && server_list[i].ws)
+					ws_send_line(server_list[i].ws, buffer);
+				else
+				{
+/**** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                                 if (wasconnected && server_list[i].enable_ssl) {
 #if defined(HAVE_SSL)
@@ -214,7 +247,21 @@ close_server(int server_index, char *message)
 #endif
 /****************************************************************************/
 				send(server_list[i].write, buffer, strlen(buffer), 0);
+				}
 			}
+/**** WebSocket (IRCv3 ws://) support ******************************
+				 * Send the close frame (best effort) and release the
+				 * WebSocket state before the fd is closed below.
+				 * ws_mode is intentionally kept so that reconnects
+				 * re-establish the WebSocket transport.
+				 ********************************************************/
+			if (server_list[i].ws_mode && server_list[i].ws)
+			{
+				ws_close(server_list[i].ws);
+				ws_free(server_list[i].ws);
+				server_list[i].ws = (WebSocket *) 0;
+			}
+/****************************************************************************/
 			new_close(server_list[i].write);
 			if (server_list[i].write == server_list[i].read)
 				server_list[i].read = -1;
@@ -277,6 +324,39 @@ set_server_bits(fd_set *rd, fd_set *wd)
 }
 
 /*
+ * ws_lines_queued: 1 if server j is a WebSocket connection with
+ * complete IRC lines already decoded in the WebSocket line FIFO.
+ * These lines are invisible to select() on the socket (their bytes
+ * were consumed in the previous read), so the event loop must poll
+ * this to drain them without waiting for the next wakeup.
+ */
+int
+ws_lines_queued(int j)
+{
+	WebSocket *wsp;
+
+	if (j < 0 || j >= number_of_servers)
+		return 0;
+	if (!server_list[j].ws_mode || !(wsp = server_list[j].ws))
+		return 0;
+	return (wsp->line_head < wsp->nlines);
+}
+
+/*
+ * server_lines_queued: 1 if any server has queued WebSocket lines.
+ */
+int
+server_lines_queued(void)
+{
+	int i;
+
+	for (i = 0; i < number_of_servers; i++)
+		if (ws_lines_queued(i))
+			return 1;
+	return 0;
+}
+
+/*
  * do_server: check the given fd_set against the currently open servers in
  * the server list.  If one have information available to be read, it is read
  * and and parsed appropriately.  If an EOF is detected from an open server,
@@ -314,9 +394,17 @@ do_server(fd_set *rd, fd_set *wd)
 				login_to_server((from_server = j));
 		}
 #endif
-		if ((des = server_list[j].read) != -1 && FD_ISSET(des, rd))
+		/*
+		 * Also process servers with lines already queued in the
+		 * WebSocket layer: select() cleared their fd bit (no new
+		 * socket data), but complete IRC lines are still waiting
+		 * in userspace and must not stall until the next wakeup.
+		 */
+		if ((des = server_list[j].read) != -1 &&
+		    (FD_ISSET(des, rd) || ws_lines_queued(j)))
 		{
 			int	junk;
+			int	ws_read = 0;
 			char 	*bufptr;
 			char	*s;
 			int	i = j;
@@ -329,31 +417,85 @@ do_server(fd_set *rd, fd_set *wd)
 			if (s && *s)
 			{
 				len = strlen(s);
- 				strncpy(lbuf, s, len);
+				if (len > BIG_BUFFER_SIZE)
+					len = BIG_BUFFER_SIZE;
+ 				memcpy(lbuf, s, len);
+				lbuf[len] = '\0';
 				bufptr += len;
 			}
 			else
 				len = 0;
 			if (len >= BIG_BUFFER_SIZE)
 				goto buffer_is_full_hack;	/* XXX? */
+/**** WebSocket (IRCv3 ws://) support ******************************
+			 * Read path: one WebSocket message == one IRC line.
+			 * ws_read_line() keeps any partial frame in the
+			 * WebSocket state, so (unlike dgets()) there is
+			 * nothing to save back into server_list[].buffer.
+			 * When no complete line is queued yet, peek at the
+			 * socket first (same 1s budget dgets() would use
+			 * via dgets_timeout()) so a partial frame can never
+			 * block the event loop inside a blocking read().
+		 ************************************************************/
+			if (server_list[from_server].ws_mode && server_list[from_server].ws)
+			{
+				WebSocket *wsp = server_list[from_server].ws;
+
+				ws_read = 1;
+				/*
+				 * For wss:// decrypted data can sit in the
+				 * TLS layer's buffers, which select() on
+				 * the fd does not reveal; only peek when
+				 * the line queue is empty and nothing is
+				 * pending in the TLS layer.
+				 */
+				if (wsp->line_head >= wsp->nlines &&
+				    wsp->rxlen <= wsp->rxoff &&
+				    (!wsp->ssl_pending ||
+				     !wsp->ssl_pending(wsp->ssl_handle)))
+				{
+					fd_set	prd;
+					struct timeval tv;
+
+					FD_ZERO(&prd);
+					FD_SET(des, &prd);
+					tv.tv_sec = 1;
+					tv.tv_usec = 0;
+					if (select(des + 1, &prd, 0, 0, &tv) <= 0)
+					{
+						junk = -1;	/* nothing new, like a dgets() timeout */
+						goto ws_read_done;
+					}
+				}
+				junk = (int) ws_read_line(wsp, bufptr,
+					(size_t) (BIG_BUFFER_SIZE - len));
+				if (junk < 0 && wsp->state == WS_STATE_CLOSED)
+					junk = 0;	/* dead connection: close it */
+				if (junk <= 0)
+					dgets_errno = -1;	/* sensible "closed" message */
+			}
+			else
+/**** WebSocket (IRCv3 ws://) read path end ************************/
 /**************************** PATCHED by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                        if (server_list[from_server].enable_ssl)
-                            junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE, des,
+				if (server_list[from_server].enable_ssl)
+					junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE - len, des,
 #if defined(HAVE_SSL)
-                                             &server_list[from_server].session);
+									 &server_list[from_server].session);
 #elif defined(HAVE_OPENSSL)
-                                             server_list[from_server].ssl_fd);
+									 server_list[from_server].ssl_fd);
 #endif
-                        else
+				else
 #endif /* HAVE_SSL */
 /****************************************************************************/
-			junk = dgets(bufptr, BIG_BUFFER_SIZE, des, (char *) 0);
+				junk = dgets(bufptr, BIG_BUFFER_SIZE - len, des, (char *) 0);
+ws_read_done:
 			(void) dgets_timeout(old_timeout);
 			switch (junk)
 			{
 			case -1:
- 				add_to_server_buffer(from_server, lbuf);
+				if (!ws_read)
+					add_to_server_buffer(from_server, lbuf);
 				goto real_continue;
 			case 0:
 			{
@@ -588,6 +730,16 @@ add_to_server_list(char *server, int port, char *password, char *nick, char *gro
 		server_list[from_server].operator = 0;
 		server_list[from_server].read = -1;
 		server_list[from_server].write = -1;
+/**** WebSocket (IRCv3 ws://) support ****/
+		server_list[from_server].ws_mode = 0;
+		server_list[from_server].enable_ws = 0;
+		server_list[from_server].ws = (WebSocket *) 0;
+		server_list[from_server].ws_path = (char *) 0;
+/****************************************************************************/
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+		server_list[from_server].sasl_state = SASL_OFF;
+		server_list[from_server].sasl = (struct SaslCtx *) 0;
+/****************************************************************************/
 		server_list[from_server].pid = -1;
 		server_list[from_server].version = DEFAULT_SERVER_VER;	/* default */
 		server_list[from_server].whois = 0;
@@ -749,6 +901,8 @@ remove_from_server_list(int i)
 		new_free(&server_list[i].name);
 	if (server_list[i].itsname)
 		new_free(&server_list[i].itsname);
+	if (server_list[i].ws_path)
+		new_free(&server_list[i].ws_path);
 	if (server_list[i].password)
 		new_free(&server_list[i].password);
 	if (server_list[i].group)
@@ -910,6 +1064,60 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
 		*name = savename;
 }
 
+/**** WebSocket (IRCv3) input sanitisation ****
+ * Server names must never contain control characters: a CR or LF
+ * embedded in a name could be injected into the WebSocket request
+ * line / Host: header (ws://, wss:// connections) or into any other
+ * outbound protocol line.  Checked at parse time (/server, the
+ * server list, IRCSERVER) so bad names can never get that far.
+ **********************************************************************/
+static int
+server_name_has_ctrl(const char *name)
+{
+	const char *p;
+
+	if (!name)
+		return 0;
+	for (p = name; *p; p++)
+		if ((unsigned char) *p < 0x20 || (unsigned char) *p == 0x7f)
+			return 1;
+	return 0;
+}
+
+/*
+ * ws_split_path: a ws:// or wss:// host may carry a request path
+ * ("host/webirc/websocket/:443" or "host/path").  The path starts at the
+ * first '/' and ends at the next ':' (the field separator) or at the end
+ * of the string; it is cut out of host and copied to path (WS_MAX_PATH+1
+ * bytes).  Returns 0 when there is no path, 1 when one was extracted and
+ * -1 when it is not acceptable (too long or illegal characters).
+ */
+static int
+ws_split_path(char *host, char *path)
+{
+	char	*start, *end;
+	size_t	len;
+
+	path[0] = '\0';
+	if (!host || !(start = index(host, '/')))
+		return 0;
+	if (start == host)
+		return -1;	/* no host name (or a unix socket path) */
+	end = index(start, ':');
+	len = end ? (size_t) (end - start) : strlen(start);
+	if (len > WS_MAX_PATH)
+		return -1;
+	memcpy(path, start, len);
+	path[len] = '\0';
+	if (!ws_path_valid(path))
+	{
+		path[0] = '\0';
+		return -1;
+	}
+	memmove(start, start + len, strlen(start + len) + 1);
+	return 1;
+}
+
 /*
  * build_server_list: given a whitespace separated list of server names this
  * builds a list of those servers using add_to_server_list().  Since
@@ -924,6 +1132,18 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
  * servername:port:password:nickname:group
  *
  * servername::password
+ *
+ * A host may also carry a WebSocket URI scheme (IRCv3 ws://, RFC 6455):
+ *
+ * ws://servername[/path][:port]
+ *
+ * where the optional /path is the HTTP request target of the upgrade
+ * request (default "/"; some gateways need e.g. /webirc/websocket/).
+ *
+ * which is stored as a regular entry flagged as a WebSocket server
+ * (enable_ws), using port 80 when no port is given.  wss:// works the
+ * same way with the default port 443 and is additionally flagged as an
+ * SSL server so the connection is upgraded to TLS.
  *
  * Note also that this routine mucks around with the server string passed to it,
  * so make sure this is ok .
@@ -947,16 +1167,72 @@ build_server_list(char *servers)
 			*rest++ = '\0';
 		while ((host = next_arg(servers, &servers)) != NULL)
 		{
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Accept an optional ws:// or wss:// URI scheme on the host,
+		 * remember the request, and fall back to the IRCv3 default
+		 * ports (80/443) when no port is given.  wss:// entries are
+		 * additionally flagged enable_ssl so login_to_server() upgrades
+		 * the connection to TLS before the WebSocket handshake.
+		 **************************************************************/
+			int	is_ws = 0;
+			char	listpath[WS_MAX_PATH + 1];
+			int	default_port = irc_port;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			int	is_wss = 0;
+#endif
+
+			if (!strncasecmp(host, "ws://", 5))
+			{
+				host += 5;
+				is_ws = 1;
+				default_port = 80;
+			}
+			else if (!strncasecmp(host, "wss://", 6))
+			{
+				host += 6;
+				is_ws = 1;
+				default_port = 443;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+				is_wss = 1;
+#endif
+			}
+/****************************************************************************/
+/**** reject control characters in the name
+	 * (do not echo it back - that would re-inject the CR/LF) ****/
+			if (server_name_has_ctrl(host))
+			{
+				say("SERVER: server list entry rejected (invalid characters)");
+				continue;
+			}
+/****************************************************************************/
+			listpath[0] = '\0';
+			if (is_ws && ws_split_path(host, listpath) < 0)
+			{
+				say("SERVER: server list entry rejected (invalid WebSocket path)");
+				continue;
+			}
 			parse_server_info(&host, &port, &password, &nick, &group);
 			if (port && *port)
 			{
 				port_num = atoi(port);
 				if (!port_num)
-					port_num = irc_port;
+					port_num = default_port;
 			}
 			else
-				port_num = irc_port;
+				port_num = default_port;
 			add_to_server_list(host, port_num, password, nick, group, 0);
+/**** WebSocket (IRCv3 ws://) support: flag the stored entry ****/
+			if (is_ws && from_server >= 0 && from_server < number_of_servers)
+			{
+				server_list[from_server].enable_ws = 1;
+				if (*listpath)
+					malloc_strcpy(&server_list[from_server].ws_path, listpath);
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+				/* wss://: TLS upgrade before the WS handshake */
+				if (is_wss)
+					server_list[from_server].enable_ssl = 1;
+#endif
+			}
 		}
 		servers = rest;
 	}
@@ -976,6 +1252,8 @@ static	int
 connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 {
 	int	new_des;
+	int	use_ws;
+	char	wspath[WS_MAX_PATH + 1];
 #ifdef INET6
 /*
 	struct	sockaddr_storage	localaddr;
@@ -991,6 +1269,14 @@ connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 	using_server_process = 0;
 	oper_command = 0;
 	errno = 0;
+/**** WebSocket (IRCv3 ws://) support: consume the /server ws:// request;
+	 * the actual handshake happens in login_to_server() once the
+	 * (non-blocking) TCP connect completes. ****/
+	use_ws = WSconnect;
+	WSconnect = 0;
+	snprintf(wspath, sizeof(wspath), "%s", WSpath);
+	WSpath[0] = '\0';
+/****************************************************************************/
 #ifdef HAVE_SYS_UN_H
 	if (*server_name == '/')
 		new_des = connect_to_unix(port, server_name);
@@ -1048,6 +1334,27 @@ connect_to_server_direct(char *server_name, int port, char *nick, char *group)
 	}
 	else
 		server_list[from_server].read = new_des;
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Mark the entry as a WebSocket server and bind a fresh
+		 * WebSocket state to the new socket. Any stale state from a
+		 * previous connection is freed first.
+		 ************************************************************/
+	if (use_ws)
+	{
+		server_list[from_server].ws_mode = 1;
+		if (*wspath)
+			malloc_strcpy(&server_list[from_server].ws_path, wspath);
+	}
+	if (server_list[from_server].ws_mode)
+	{
+		if (server_list[from_server].ws)
+		{
+			ws_free(server_list[from_server].ws);
+			server_list[from_server].ws = (WebSocket *) 0;
+		}
+		server_list[from_server].ws = ws_new(new_des);
+	}
+/****************************************************************************/
 #ifdef INET6
 /* DCC works _only_ via IPv4, so we put IPv4 address here */
 	gethostname(strlhost, sizeof(strlhost));
@@ -1106,12 +1413,23 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	oper_command = 0;
 	write_des[0] = -1;
 	write_des[1] = -1;
+	/* PATCHED (static analysis): pre-initialise the second
+	 * pipe's fds so the failure cleanup below can never close junk. */
+	read_des[0] = -1;
+	read_des[1] = -1;
 	if (pipe(write_des) || pipe(read_des))
 	{
 		if (write_des[0] != -1)
 		{
 			new_close(write_des[0]);
 			new_close(write_des[1]);
+		}
+		/* PATCHED (static analysis): close the partially
+		 * created read pipe too (fd leak). */
+		if (read_des[0] != -1)
+		{
+			new_close(read_des[0]);
+			new_close(read_des[1]);
 		}
 		say("Couldn't start new process: %s", strerror(errno));
 		return (connect_to_server_direct(server_name, port, nick, group));
@@ -1120,6 +1438,12 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	{
 	case -1:
 		say("Couldn't start new process: %s\n", strerror(errno));
+		/* PATCHED (static analysis): don't leak the four
+		 * pipe fds when fork() fails. */
+		new_close(read_des[0]);
+		new_close(read_des[1]);
+		new_close(write_des[0]);
+		new_close(write_des[1]);
 		return (-1);
 	case 0:
 		(void) MY_SIGNAL(SIGINT, (sigfunc *)SIG_IGN, 0);
@@ -1146,7 +1470,13 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	if ((c == 0) || ((c = atoi(buffer)) != 0))
 	{
 		if (c == -5)
+		{
+			/* PATCHED (static analysis): close the pipe fds
+			 * before handing over to the direct connector (fd leak). */
+			new_close(read_des[0]);
+			new_close(write_des[1]);
 			return (connect_to_server_direct(server_name, port, nick, group));
+		}
 		else
 		{
 			char *ptr;
@@ -1243,6 +1573,9 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
             }
         }
 /****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+        int ws_requested;
+/****************************************************************************/
 	attempting_to_connect = 1;
 	/*
 	 * check if the server doesn't exist, or that we're not already
@@ -1269,7 +1602,7 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                       FormatServerName(server_name), port);
                 TraceServerInfo(2, 1);
                 /* transfer auto-reply and tabkey lists */
-                if (CheckServer(c_server) && server_index >= 0) {
+                if (CheckServer(c_server) && server_index >= 0 && server_index != c_server) {
                     struct nicks *tmp;
                     struct nicks *tmpfree;
 
@@ -1301,6 +1634,8 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     }
                     server_list[server_index].arcur = server_list[c_server].arcur;
                     server_list[server_index].arlist = server_list[c_server].arlist;
+                    server_list[c_server].arcur = NULL;
+                    server_list[c_server].arlist = NULL;
                     for (tmp = server_list[server_index].nicklist; tmp;) {
                         tmpfree = tmp;
                         tmp = tmp->next;
@@ -1309,12 +1644,23 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     }
                     server_list[server_index].nickcur = server_list[c_server].nickcur;
                     server_list[server_index].nicklist = server_list[c_server].nicklist;
+                    server_list[c_server].nickcur = NULL;
+                    server_list[c_server].nicklist = NULL;
                 }
 /****************************************************************************/
-		if (using_server_process)
+/**** WebSocket (IRCv3 ws://) support ******************************
+	 * A stored WebSocket server is re-connected over WebSocket;
+	 * remember the request because connect_to_server_direct()
+	 * consumes WSconnect.  WebSocket requires direct mode.
+	 **************************************************************/
+		if (server_index != -1 && server_list[server_index].enable_ws)
+			WSconnect = 1;
+		ws_requested = WSconnect;
+		if (using_server_process && !WSconnect)
 			server_index = connect_to_server_process(server_name, port, nick, group);
 		else
 			server_index = connect_to_server_direct(server_name, port, nick, group);
+/****************************************************************************/
 		if (server_index)
 		{
 			attempting_to_connect = 0;
@@ -1322,11 +1668,17 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                         SSLconnect = 0;
-                        if (*server_name == '!') server_list[server_index].enable_ssl = 1;
+                        WSSconnect = 0;
 #endif
 /****************************************************************************/
 			return -1;
 		}
+/**** WebSocket (IRCv3 ws://) support: persist the flag so later
+	 * re-connects (/server <name|number>, window switching,
+	 * AUTO_RECONNECT) reuse the WebSocket transport. ****/
+		if (ws_requested && from_server >= 0)
+			server_list[from_server].enable_ws = 1;
+/****************************************************************************/
 		if ((c_server != -1) && (c_server != from_server))
 		{
 #ifdef NON_BLOCKING_CONNECTS
@@ -1353,11 +1705,12 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 		}
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                if (SSLconnect || *server_name == '!' || server_list[from_server].enable_ssl) {
+                if (SSLconnect || WSSconnect || *server_name == '!' || server_list[from_server].enable_ssl) {
                     server_list[from_server].enable_ssl = 1;
                     server_list[from_server].flags |= SSL_CONNECT;
                 }
                 SSLconnect = 0;
+                WSSconnect = 0;
 #endif
 /****************************************************************************/
 		if (connect_next_nick)
@@ -1405,6 +1758,313 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 	return 0;
 }
 
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+/*
+ * Copy a certificate name field to dst for display, replacing control
+ * characters: the value comes from the (possibly hostile) peer and is
+ * printed on the user's terminal.
+ */
+static void
+cert_name_for_display(char *dst, size_t dstsize, const char *src, size_t srclen)
+{
+    size_t i;
+
+    if (srclen > dstsize - 1)
+        srclen = dstsize - 1;
+    for (i = 0; i < srclen; i++)
+        dst[i] = ((unsigned char) src[i] < 0x20 || (unsigned char) src[i] == 0x7f)
+                 ? '?' : src[i];
+    dst[srclen] = '\0';
+}
+#endif
+
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+/*
+ * Server Name Indication: virtual-hosting TLS front ends (and most
+ * WebSocket gateways) pick the certificate by SNI, so without it the
+ * name check against the presented certificate fails.  IP literals are
+ * not valid SNI host names (RFC 6066).
+ */
+static int
+tls_name_is_dns(const char *name)
+{
+	struct in_addr v4;
+	struct in6_addr v6;
+
+	return name && *name && *name != '/' &&
+	       inet_pton(AF_INET, name, &v4) != 1 &&
+	       inet_pton(AF_INET6, name, &v6) != 1;
+}
+#endif
+
+/*
+ * Show the certificate chain presented by the server: for each
+ * certificate its subject, issuer, validity period and SHA-256
+ * fingerprint, so the user can see exactly which certificate was
+ * used (e.g. when a self signed certificate makes the connection
+ * fail).  Used when connecting and by /SZINFO.  All strings come from
+ * the peer and are sanitized before being displayed.
+ */
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+static void
+say_cert_details(int depth, const char *subject, const char *issuer,
+                 const char *from, const char *to, const char *fingerprint)
+{
+    say("SSL: certificate %d subject: %s", depth, subject);
+    say("SSL: certificate %d issuer:  %s", depth, issuer);
+    say("SSL: certificate %d valid from %s to %s", depth, from, to);
+    say("SSL: certificate %d SHA-256:  %s", depth, fingerprint);
+}
+
+/* Append "kind:name" to a comma separated list, ending it with "..."
+ * when the buffer is full. */
+static void
+cert_names_append(char *dst, size_t dstsize, const char *kind, const char *name)
+{
+    size_t len = strlen(dst), need = strlen(kind) + strlen(name) + (len ? 2 : 0);
+
+    if (len + need + 6 > dstsize) {
+        if (len < 3 || strcmp(dst + len - 3, "..."))
+            snprintf(dst + len, dstsize - len, "%s...", len ? ", " : "");
+        return;
+    }
+    snprintf(dst + len, dstsize - len, "%s%s%s", len ? ", " : "", kind, name);
+}
+
+/* What the server certificate (index 0) says about the name we asked
+ * for: its subjectAltName list, whether it covers that name, and
+ * whether SNI was sent.  A certificate whose subject differs from the
+ * server name is trusted when the name is in this list. */
+static void
+say_cert_names(const char *names, int covers, const char *servername,
+               const char *sni)
+{
+    say("SSL: certificate 0 alternative names: %s",
+        names[0] ? names : "(none, common name is used)");
+    say("SSL: requested name %s is %s by certificate 0 (SNI %s)", servername,
+        covers ? "covered" : "NOT covered", sni ? "sent" : "not sent");
+}
+
+static void
+cert_fingerprint_for_display(const unsigned char *md, size_t len,
+                             char *dst, size_t dstsize)
+{
+    size_t i, pos = 0;
+
+    dst[0] = '\0';
+    for (i = 0; i < len && pos + 4 <= dstsize; i++)
+        pos += snprintf(dst + pos, dstsize - pos, i ? ":%02X" : "%02X", md[i]);
+}
+#endif
+
+#if defined(HAVE_SSL)
+static void
+cert_time_for_display(time_t t, char *dst, size_t dstsize)
+{
+    struct tm tmbuf;
+
+    if (t == (time_t) -1 || gmtime_r(&t, &tmbuf) == NULL ||
+        strftime(dst, dstsize, "%Y-%m-%d %H:%M:%S UTC", &tmbuf) == 0)
+        snprintf(dst, dstsize, "?");
+}
+
+static void
+say_peer_cert_chain(gnutls_session_t session, const char *servername)
+{
+    const gnutls_datum_t *certlist;
+    unsigned int numcerts, i;
+
+    if (gnutls_certificate_type_get(session) != GNUTLS_CRT_X509)
+        return;
+    certlist = gnutls_certificate_get_peers(session, &numcerts);
+    if (certlist == NULL || numcerts == 0)
+    {
+        say("SSL: no server certificate available");
+        return;
+    }
+    for (i = 0; i < numcerts; i++)
+    {
+        gnutls_x509_crt_t cert;
+        char dn[512], idn[512], subject[512], issuer[512];
+        char from[40], to[40], fphex[128];
+        unsigned char fp[32];
+        size_t dnsize = sizeof(dn), idnsize = sizeof(idn), fpsize = sizeof(fp);
+
+        if (gnutls_x509_crt_init(&cert) < 0)
+            continue;
+        if (gnutls_x509_crt_import(cert, &certlist[i], GNUTLS_X509_FMT_DER) < 0)
+        {
+            say("SSL: certificate %u cannot be parsed", i);
+            gnutls_x509_crt_deinit(cert);
+            continue;
+        }
+        if (gnutls_x509_crt_get_dn(cert, dn, &dnsize) != 0)
+            strcpy(dn, "?");
+        if (gnutls_x509_crt_get_issuer_dn(cert, idn, &idnsize) != 0)
+            strcpy(idn, "?");
+        cert_name_for_display(subject, sizeof(subject), dn, strlen(dn));
+        cert_name_for_display(issuer, sizeof(issuer), idn, strlen(idn));
+        cert_time_for_display(gnutls_x509_crt_get_activation_time(cert),
+                              from, sizeof(from));
+        cert_time_for_display(gnutls_x509_crt_get_expiration_time(cert),
+                              to, sizeof(to));
+        if (gnutls_x509_crt_get_fingerprint(cert, GNUTLS_DIG_SHA256, fp,
+                                            &fpsize) == 0)
+            cert_fingerprint_for_display(fp, fpsize, fphex, sizeof(fphex));
+        else
+            strcpy(fphex, "?");
+        say_cert_details((int) i, subject, issuer, from, to, fphex);
+        if (i == 0) {
+            char names[1024], name[256];
+            int seq, type;
+
+            names[0] = '\0';
+            for (seq = 0; seq < 64; seq++) {
+                size_t namesize = sizeof(name) - 1;
+                char shown[256];
+
+                type = gnutls_x509_crt_get_subject_alt_name(cert, seq, name,
+                                                            &namesize, NULL);
+                if (type == GNUTLS_E_SHORT_MEMORY_BUFFER)
+                    continue;
+                if (type < 0)
+                    break;
+                if (type == GNUTLS_SAN_DNSNAME) {
+                    name[namesize] = '\0';
+                    cert_name_for_display(shown, sizeof(shown), name,
+                                          strlen(name));
+                    cert_names_append(names, sizeof(names), "DNS:", shown);
+                } else if (type == GNUTLS_SAN_IPADDRESS &&
+                           (namesize == 4 || namesize == 16)) {
+                    char ip[INET6_ADDRSTRLEN];
+
+                    if (inet_ntop(namesize == 4 ? AF_INET : AF_INET6, name,
+                                  ip, sizeof(ip)))
+                        cert_names_append(names, sizeof(names), "IP:", ip);
+                }
+            }
+            say_cert_names(names,
+                           gnutls_x509_crt_check_hostname(cert, servername) != 0,
+                           servername,
+                           tls_name_is_dns(servername) ? servername : NULL);
+        }
+        gnutls_x509_crt_deinit(cert);
+    }
+}
+#elif defined(HAVE_OPENSSL)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+static void
+cert_name_x509_for_display(const X509_NAME *name, char *dst, size_t dstsize)
+#else
+static void
+cert_name_x509_for_display(X509_NAME *name, char *dst, size_t dstsize)
+#endif
+{
+    char buf[512];
+
+    if (name && X509_NAME_oneline(name, buf, sizeof(buf)))
+        cert_name_for_display(dst, dstsize, buf, strlen(buf));
+    else
+        snprintf(dst, dstsize, "?");
+}
+
+static void
+cert_time_for_display(const ASN1_TIME *t, char *dst, size_t dstsize)
+{
+    BIO *bio = BIO_new(BIO_s_mem());
+    int n = 0;
+
+    if (bio && t && ASN1_TIME_print(bio, (ASN1_TIME *) t) > 0)
+        n = BIO_read(bio, dst, (int) dstsize - 1);
+    if (n > 0)
+        dst[n] = '\0';
+    else
+        snprintf(dst, dstsize, "?");
+    if (bio)
+        BIO_free(bio);
+}
+
+static int peer_cert_matches_name(X509 *cert, const char *name);
+
+static void
+say_peer_cert_chain(SSL *ssl, const char *servername)
+{
+    STACK_OF(X509) *chain = SSL_get_peer_cert_chain(ssl);
+    int i, numcerts = chain ? sk_X509_num(chain) : 0;
+    long result = SSL_get_verify_result(ssl);
+
+    if (numcerts == 0)
+        say("SSL: no server certificate available");
+    for (i = 0; i < numcerts; i++)
+    {
+        X509 *cert = sk_X509_value(chain, i);
+        char subject[512], issuer[512], from[64], to[64], fphex[128];
+        unsigned char md[EVP_MAX_MD_SIZE];
+        unsigned int mdlen = 0;
+
+        cert_name_x509_for_display(X509_get_subject_name(cert),
+                                   subject, sizeof(subject));
+        cert_name_x509_for_display(X509_get_issuer_name(cert),
+                                   issuer, sizeof(issuer));
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+        cert_time_for_display(X509_get0_notBefore(cert), from, sizeof(from));
+        cert_time_for_display(X509_get0_notAfter(cert), to, sizeof(to));
+#else
+        cert_time_for_display(X509_get_notBefore(cert), from, sizeof(from));
+        cert_time_for_display(X509_get_notAfter(cert), to, sizeof(to));
+#endif
+        if (X509_digest(cert, EVP_sha256(), md, &mdlen))
+            cert_fingerprint_for_display(md, mdlen, fphex, sizeof(fphex));
+        else
+            strcpy(fphex, "?");
+        say_cert_details(i, subject, issuer, from, to, fphex);
+        if (i == 0) {
+            char names[1024];
+            GENERAL_NAMES *gens = X509_get_ext_d2i(cert, NID_subject_alt_name,
+                                                   NULL, NULL);
+            int j, numnames = gens ? sk_GENERAL_NAME_num(gens) : 0;
+
+            names[0] = '\0';
+            for (j = 0; j < numnames; j++) {
+                const GENERAL_NAME *gen = sk_GENERAL_NAME_value(gens, j);
+
+                if (gen->type == GEN_DNS) {
+                    char shown[256];
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                    const char *data = (const char *) ASN1_STRING_get0_data(gen->d.dNSName);
+#else
+                    const char *data = (const char *) ASN1_STRING_data(gen->d.dNSName);
+#endif
+                    cert_name_for_display(shown, sizeof(shown), data,
+                                          (size_t) ASN1_STRING_length(gen->d.dNSName));
+                    cert_names_append(names, sizeof(names), "DNS:", shown);
+                } else if (gen->type == GEN_IPADD) {
+                    char ip[INET6_ADDRSTRLEN];
+                    int iplen = ASN1_STRING_length(gen->d.iPAddress);
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                    const unsigned char *ipdata = ASN1_STRING_get0_data(gen->d.iPAddress);
+#else
+                    const unsigned char *ipdata = ASN1_STRING_data(gen->d.iPAddress);
+#endif
+
+                    if ((iplen == 4 || iplen == 16) &&
+                        inet_ntop(iplen == 4 ? AF_INET : AF_INET6, ipdata,
+                                  ip, sizeof(ip)))
+                        cert_names_append(names, sizeof(names), "IP:", ip);
+                }
+            }
+            if (gens)
+                GENERAL_NAMES_free(gens);
+            say_cert_names(names, peer_cert_matches_name(cert, servername),
+                           servername,
+                           tls_name_is_dns(servername) ? servername : NULL);
+        }
+    }
+    say("SSL: certificate verification: %s",
+        X509_verify_cert_error_string(result));
+}
+#endif
+
 /* Verify certificate validity with GnuTLS, return non-zero if not valid */
 #if defined(HAVE_SSL)
 #define SZCERTCHK(status, flag, string) \
@@ -1430,44 +2090,64 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
         const gnutls_datum_t *certlist;
         unsigned int numcerts;
 
+        /* a certificate that cannot be examined cannot be matched
+         * against the server name: fail closed */
         if ((err = gnutls_x509_crt_init(&cert)) < 0) {
             say("Error initializing certificate: %s", gnutls_strerror(err));
-            goto done;
+            SZCERTCHK(1, 1, "cannot examine the server certificate")
+            return(1);
         }
         if ((certlist = gnutls_certificate_get_peers(session, &numcerts)) == NULL) {
             say("Certificate not found");
             gnutls_x509_crt_deinit(cert);
-            goto done;
+            SZCERTCHK(1, 1, "no server certificate")
+            return(1);
         }
         if ((err = gnutls_x509_crt_import(cert, certlist, GNUTLS_X509_FMT_DER)) < 0) {
             say("Error parsing certificate: %s", gnutls_strerror(err));
             gnutls_x509_crt_deinit(cert);
-            goto done;
+            SZCERTCHK(1, 1, "cannot parse the server certificate")
+            return(1);
         }
         if (!gnutls_x509_crt_check_hostname(cert, servername)) {
             char tmpbuf[mybufsize];
-            char cn[mybufsize];
-            size_t cnsize = sizeof(cn);
-            char *cnstr = "";
+            char dn[mybufsize];
+            size_t dnsize = sizeof(dn);
+            char *cnstr = NULL;
 
-            if (gnutls_x509_crt_get_issuer_dn(cert, cn, &cnsize) == 0) {
-                /* extract common name for printing */
-                cnstr = strstr(cn, "CN=");
-                if (cnstr) { cnstr++; cnstr++; cnstr++; }
+            /* report the SUBJECT DN (was: the issuer DN, which
+             * is normally the CA and can never match the server name).
+             * The CN is display aid only; matching itself is done by
+             * gnutls_x509_crt_check_hostname(), which is SAN-aware. */
+            if (gnutls_x509_crt_get_dn(cert, dn, &dnsize) == 0) {
+                cnstr = strstr(dn, "CN=");
+                if (cnstr) {
+                    cnstr += 3;
+                    /* cut at the next RDN separator */
+                    {
+                        char *comma = strchr(cnstr, ',');
+                        if (comma)
+                            *comma = '\0';
+                    }
+                }
             }
-            if (*cnstr)
-                snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cnstr);
+            if (cnstr && *cnstr) {
+                char shown[256];
+
+                cert_name_for_display(shown, sizeof(shown), cnstr, strlen(cnstr));
+                snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", shown);
+            }
             else
-                strncpy(tmpbuf, "common name does not match", sizeof(tmpbuf));
+                strncpy(tmpbuf, "certificate name does not match", sizeof(tmpbuf));
 
             err = 1;
             SZCERTCHK(err, err, tmpbuf);
             gnutls_x509_crt_deinit(cert);
             return(1);
         }
+        gnutls_x509_crt_deinit(cert);
     }
 
-done:
     if (certstatus != 0)
         return(1);
 
@@ -1477,6 +2157,15 @@ done:
 
 /* Verify certificate validity with OpenSSL, return non-zero if not valid */
 #if defined(HAVE_OPENSSL)
+/* OpenSSL reports a single X509_V_ERR_* code from
+ * SSL_get_verify_result() (unlike GnuTLS, whose certstatus is a
+ * bit-flag set), so equality is the correct test here - a bitwise
+ * '&' would produce false positives on these codes.  Codes not
+ * listed below therefore slip past the friendly messages, but the
+ * trailing certstatus != X509_V_OK check still fails closed and
+ * appends OpenSSL's own error string as a fallback, so the caller's
+ * rejection message is never just "N/A".  (Message quality only -
+ * the verdict was already fail closed.) */
 #define SZCERTCHK(status, flag, string) \
         if (status == flag) { \
             if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) \
@@ -1484,6 +2173,47 @@ done:
             if (errorstr && *errorstr) malloc_strcat(errorstr, ", "); \
             malloc_strcat(errorstr, string); \
         }
+/* RFC 6125-style peer certificate name matching.
+ *
+ * IP literals are matched against the certificate's iPAddress SAN
+ * entries (X509_check_ip()); hostnames are matched against the
+ * dNSName SAN entries with X509_check_host(), which falls back to the
+ * subject CN only when the certificate carries no dNSName SANs.  The
+ * NO_PARTIAL_WILDCARDS flag keeps wildcard matching RFC 6125-strict:
+ * "*.example.com" matches "foo.example.com" but neither "example.com"
+ * itself nor "foo.bar.example.com".
+ *
+ * wild_match() must never be used here: it is ScrollZ's pattern and
+ * regex matcher, so a certificate CN of "*" would match every server
+ * and metacharacters in a peer-controlled CN would steer the match
+ *).  Returns 0 (fail closed) for a missing
+ * certificate, a missing name, or any name the certificate does not
+ * cover.
+ */
+static int
+peer_cert_matches_name(X509 *cert, const char *name)
+{
+    struct in_addr v4;
+    struct in6_addr v6;
+
+#if defined(X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS)
+    const int flags = X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS;
+#else
+    const int flags = 0;
+#endif
+
+    if (!cert || !name || !*name)
+        return 0;
+
+    if (inet_pton(AF_INET, name, &v4) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v4,
+                             sizeof(v4), 0) == 1;
+    if (inet_pton(AF_INET6, name, &v6) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v6,
+                             sizeof(v6), 0) == 1;
+    return X509_check_host(cert, name, strlen(name), flags, NULL) == 1;
+}
+
 int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char **errorstr)
 {
     SZCERTCHK(certstatus, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY, "certificate's issuer is not known")
@@ -1492,25 +2222,180 @@ int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char 
     SZCERTCHK(certstatus, X509_V_ERR_CERT_NOT_YET_VALID, "certificate is not yet active")
     SZCERTCHK(certstatus, X509_V_ERR_CERT_HAS_EXPIRED, "certificate has expired")
 
-    if (cert) {
-        char cn[mybufsize];
-        X509_NAME *xname = X509_get_subject_name(cert);
+    if (cert && !peer_cert_matches_name(cert, servername)) {
+        char tmpbuf[mybufsize];
+        char cn[256];
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+        const X509_NAME *xname;
+#else
+        X509_NAME *xname;
+#endif
+        int idx = -1;
 
-        X509_NAME_get_text_by_NID(xname, NID_commonName, cn, sizeof(cn));
-        if (!wild_match(cn, servername)) {
-            char tmpbuf[mybufsize];
+        cn[0] = '\0';
+        xname = X509_get_subject_name(cert);
+        /* Display aid only - never use the CN for matching (see
+         * peer_cert_matches_name() above).  Guard the extraction
+         * against failure and truncation. */
+        if (xname)
+            idx = X509_NAME_get_index_by_NID(xname, NID_commonName, -1);
+        if (idx >= 0) {
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            const X509_NAME_ENTRY *ent = X509_NAME_get_entry(xname, idx);
+            const ASN1_STRING *as = ent ? X509_NAME_ENTRY_get_data(ent) : NULL;
+#else
+            X509_NAME_ENTRY *ent = X509_NAME_get_entry(xname, idx);
+            ASN1_STRING *as = ent ? X509_NAME_ENTRY_get_data(ent) : NULL;
+#endif
 
-            snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cn);
-            SZCERTCHK(1, 1, tmpbuf);
-            return(1);
+            if (as)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                cert_name_for_display(cn, sizeof(cn),
+                                      (const char *) ASN1_STRING_get0_data(as),
+                                      (size_t) ASN1_STRING_length(as));
+#else
+                cert_name_for_display(cn, sizeof(cn),
+                                      (const char *) ASN1_STRING_data(as),
+                                      (size_t) ASN1_STRING_length(as));
+#endif
         }
+        if (cn[0]) {
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "common name %s does not match", cn);
+        } else {
+            strncpy(tmpbuf, "certificate name does not match",
+                    sizeof(tmpbuf));
+        }
+        SZCERTCHK(1, 1, tmpbuf);
+        return(1);
     }
 
-    if (certstatus != X509_V_OK)
+    if (certstatus != X509_V_OK) {
+        /* fail closed for every non-OK code, including
+         * combined/unlisted ones (the SZCERTCHK rows above only
+         * cover the common single codes).  Give the user something
+         * specific instead of the generic "N/A" when verification
+         * is ON, and a warning when it is OFF - matching what the
+         * listed codes above do.  Message quality only: the verdict
+         * (return 1 = not valid) is unchanged; the caller still
+         * decides whether to disconnect based on
+         * SSL_VERIFY_CERTIFICATE. */
+        if (errorstr && !*errorstr) {
+            if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR))
+                say("Certificate for %s is not valid: %s",
+                    servername,
+                    X509_verify_cert_error_string(certstatus));
+            malloc_strcat(errorstr,
+                          (char *) X509_verify_cert_error_string(certstatus));
+        }
         return(1);
+    }
 
     return(0);
 }
+#endif
+
+/**** WebSocket (IRCv3 wss://) support ******************************
+	 * login_to_server() upgrades the socket to TLS before the
+	 * WebSocket handshake; from then on websocket.c must never
+	 * read()/write() the fd directly.  Attach the session's
+	 * read/write/pending adapters to the WebSocket so all of its
+	 * I/O (handshake included) goes through the TLS layer.
+	 **************************************************************/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+#if defined(HAVE_SSL)
+/*
+ * GnuTLS signals retry conditions (a partial/short TLS record, or a
+ * signal during I/O) with negative error codes and never touches errno,
+ * so websocket.c's errno == EINTR retry logic never sees them and would
+ * tear the connection down on the first GNUTLS_E_AGAIN -- which TLS 1.3
+ * returns routinely right after the handshake, before any application
+ * data has been buffered.  Map the retryable codes onto the EINTR
+ * convention the WebSocket core already speaks (this mirrors the
+ * classic-path fix in SSL_dgets(), commit 1cb2882).  On the blocking
+ * session fd the retried gnutls_record_recv()/gnutls_record_send() wait
+ * for the peer instead of spinning, so an immediate retry is safe
+ * (verified: gnutls_record_recv blocks in read() between AGAIN results,
+ * it does not hot-loop).  Other negative codes -- including
+ * GNUTLS_E_WARNING_ALERT_RECEIVED, which can carry a close_notify
+ * shutdown signal -- stay fatal, as before.
+ */
+static ssize_t
+ws_gnutls_read(void *handle, void *buf, size_t len)
+{
+    ssize_t n = gnutls_record_recv((gnutls_session_t) handle, buf, len);
+
+    if (n == GNUTLS_E_AGAIN || n == GNUTLS_E_INTERRUPTED) {
+        errno = EINTR;
+        return -1;
+    }
+    return n;
+}
+
+static ssize_t
+ws_gnutls_write(void *handle, const void *buf, size_t len)
+{
+    ssize_t n = gnutls_record_send((gnutls_session_t) handle, buf, len);
+
+    if (n == GNUTLS_E_AGAIN || n == GNUTLS_E_INTERRUPTED) {
+        errno = EINTR;
+        return -1;
+    }
+    return n;
+}
+
+static int
+ws_gnutls_pending(void *handle)
+{
+    return (int) gnutls_record_check_pending((gnutls_session_t) handle);
+}
+#elif defined(HAVE_OPENSSL)
+static ssize_t
+ws_openssl_read(void *handle, void *buf, size_t len)
+{
+    return (ssize_t) SSL_read((SSL *) handle, buf, (int) len);
+}
+
+static ssize_t
+ws_openssl_write(void *handle, const void *buf, size_t len)
+{
+    return (ssize_t) SSL_write((SSL *) handle, buf, (int) len);
+}
+
+static int
+ws_openssl_pending(void *handle)
+{
+    return SSL_pending((SSL *) handle);
+}
+#endif
+
+static void
+ws_attach_ssl(int server)
+{
+    WebSocket *ws = server_list[server].ws;
+
+    if (!ws || !server_list[server].enable_ssl)
+        return;
+#if defined(HAVE_SSL)
+    if (server_list[server].session)
+        ws_set_ssl(ws, (void *) server_list[server].session,
+                   ws_gnutls_read, ws_gnutls_write, ws_gnutls_pending);
+#elif defined(HAVE_OPENSSL)
+    if (server_list[server].ssl_fd)
+        ws_set_ssl(ws, (void *) server_list[server].ssl_fd,
+                   ws_openssl_read, ws_openssl_write, ws_openssl_pending);
+#endif
+}
+#endif
+
+#if defined(HAVE_SSL)
+/*
+ * GnuTLS priority string used when SSL_PRIORITY_STRING is unset or
+ * invalid: the GnuTLS "NORMAL" set limited to TLS 1.2 and newer, like
+ * the OpenSSL backend (some GnuTLS versions still allow TLS 1.0/1.1
+ * in NORMAL).
+ */
+#define SZ_GNUTLS_PRIORITY "NORMAL:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1"
 #endif
 
 static	void
@@ -1574,78 +2459,298 @@ login_to_server(int server)
 #if defined(HAVE_SSL)
             gnutls_certificate_allocate_credentials(&server_list[server].xcred);
 
+            /* Parity with the OpenSSL backend, which calls
+             * SSL_CTX_set_default_verify_paths() unconditionally: load
+             * the system trust store (via p11-kit on most distros) so
+             * verification works out of the box.  Without this the
+             * anchor list was empty unless SSL_CA_FILE was set, and
+             * every peer certificate failed with GNUTLS_CERT_INVALID /
+             * GNUTLS_CERT_SIGNER_NOT_FOUND.  A failure here is only a
+             * warning: a distro GnuTLS built without system-trust
+             * support still works if SSL_CA_FILE is configured.
+             *
+             * NOTE: gnutls_certificate_set_x509_*() return the number
+             * of certificates processed on success (possibly 0 if the
+             * source held none) and only a *negative* code on error -
+             * comparing against GNUTLS_E_SUCCESS would treat every
+             * successful load as a failure. */
+            err = gnutls_certificate_set_x509_system_trust(server_list[server].xcred);
+            if (err < 0)
+                say("SSL: warning: cannot load system trust store: %s",
+                    gnutls_strerror(err));
+
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
-                                                       cafile,
-                                                       GNUTLS_X509_FMT_PEM);
+                err = gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
+                                                            cafile,
+                                                            GNUTLS_X509_FMT_PEM);
+                if (err <= 0) {
+                    /* fail closed - the configured CA bundle
+                     * could not be loaded (negative = load error, 0 =
+                     * the file contained no certificates), so the peer
+                     * certificate cannot be verified against it.
+                     * Previously the return value was ignored and the
+                     * connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        gnutls_strerror(err));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        gnutls_certificate_free_credentials(server_list[server].xcred);
+                        server_list[server].xcred = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             gnutls_init(&server_list[server].session, GNUTLS_CLIENT);
-            gnutls_set_default_priority(server_list[server].session);
+            if (tls_name_is_dns(server_list[server].name))
+                gnutls_server_name_set(server_list[server].session,
+                                       GNUTLS_NAME_DNS,
+                                       server_list[server].name,
+                                       strlen(server_list[server].name));
 
+            /* Priority selection: honour the user's SSL_PRIORITY_STRING
+             * if set (falling back to the GnuTLS default if it fails to
+             * parse).  If unset, default to the post-quantum priority
+             * string below, silently falling back to the GnuTLS default
+             * when it cannot be parsed.
+             *
+             * Post-quantum posture (updated
+             * 2026-12-13 - PQ is now the out-of-the-box default where
+             * the backend supports it):
+             *   - Default (unset) SSL_PRIORITY_STRING tries
+             *     "NORMAL:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1:
+             *     +GROUP-X25519-MLKEM768": GnuTLS's modern
+             *     baseline (TLS 1.3/1.2 only; no ANON/EXP/NULL/RC4/
+             *     3DES/MD5 suites) plus the X25519-MLKEM768 hybrid
+             *     key-exchange group.  If the parse fails - i.e. this
+             *     libgnutls was built without leancrypto and has no
+             *     hybrid ML-KEM groups - we fall back to the plain
+             *     GnuTLS default priority with no message, since that
+             *     is an expected configuration, not a user error.
+             *   - PQ KX depends on how libgnutls was built.  GnuTLS
+             *     >= 3.8.9 configured with --with-leancrypto exposes
+             *     hybrid ML-KEM groups (GROUP-X25519-MLKEM768,
+             *     GROUP-SECP256R1-MLKEM768, GROUP-SECP384R1-MLKEM1024
+             *     and friends); GnuTLS builds *without* leancrypto
+             *     (e.g. typical distro packages) have no PQ KX at all
+             *     - their ML-DSA support covers PQ signatures only
+             *     (measured 2026-12-12 against a distro 3.8.12: an
+             *     OpenSSL 3.5.5 server offering X25519MLKEM768
+             *     negotiated classical ECDHE-SECP256R1).  On such a
+             *     build this code degrades to the classical default.
+             *   - A bare GROUP-... token at the start of a GnuTLS
+             *     priority string is a syntax error - the +GROUP-
+             *     form is required.
+             *   - The OpenSSL backend already matches this posture:
+             *     OpenSSL >= 3.5 enables the X25519MLKEM768 hybrid by
+             *     default (see the OpenSSL block below).
+             * Negotiated results remain visible via the
+             * "SSL: connected ... (group ...)" line after the
+             * handshake (see doc/ScrollZ.doc section 8.5). */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;
 
                 err = gnutls_priority_set_direct(server_list[server].session,
                                                  priority, &errpos);
-                if (err != GNUTLS_E_SUCCESS) say("Error setting priority");
+                if (err != GNUTLS_E_SUCCESS) {
+                    say("Error setting SSL priority string, using default: %s",
+                        gnutls_strerror(err));
+                    gnutls_priority_set_direct(server_list[server].session,
+                                               SZ_GNUTLS_PRIORITY, NULL);
+                }
+            } else if (gnutls_priority_set_direct(server_list[server].session,
+                        SZ_GNUTLS_PRIORITY ":+GROUP-X25519-MLKEM768", NULL)
+                       != GNUTLS_E_SUCCESS) {
+                /* libgnutls has no hybrid ML-KEM group (no leancrypto):
+                 * expected, fall back to the classical default. */
+                gnutls_priority_set_direct(server_list[server].session,
+                                           SZ_GNUTLS_PRIORITY, NULL);
             }
 
             gnutls_credentials_set(server_list[server].session, GNUTLS_CRD_CERTIFICATE,
                                    server_list[server].xcred);
             gnutls_transport_set_ptr(server_list[server].session,
                                      (gnutls_transport_ptr_t) (long) server_list[server].read);
-            gnutls_handshake(server_list[server].session);
+            err = gnutls_handshake(server_list[server].session);
+            if (err != GNUTLS_E_SUCCESS) {
+                say("SSL handshake failed with %s: %s", server_list[server].name,
+                    gnutls_strerror(err));
+                gnutls_deinit(server_list[server].session);
+                gnutls_certificate_free_credentials(server_list[server].xcred);
+                server_list[server].session = NULL;
+                server_list[server].xcred = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
+            say_peer_cert_chain(server_list[server].session,
+                                server_list[server].name);
             err = gnutls_certificate_verify_peers2(server_list[server].session,
                                                    &certstatus);
-            if (err == GNUTLS_E_SUCCESS) {
-                if (CheckCertValidityGnuTLS(server_list[server].name,
-                                           certstatus,
-                                           server_list[server].session,
-                                           &errorstr)) {
-                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
-                        close_server(server, empty_string);
-                        say("Connection closed from %s: %s",
-                            server_list[server].name,
-                            errorstr ? errorstr : "N/A");
-                        new_free(&errorstr);
-                        return;
-                    }
+            if (err != GNUTLS_E_SUCCESS) {
+                /* fail closed - a failed verification call (e.g.
+                 * the server presented no certificate at all) counts as a
+                 * verification failure.  Previously this was silently
+                 * skipped (fail open). */
+                say("SSL: certificate verification failed with %s: %s",
+                    server_list[server].name, gnutls_strerror(err));
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                        server_list[server].name);
+                    close_server(server, empty_string);
+                    return;
+                }
+            } else if (CheckCertValidityGnuTLS(server_list[server].name,
+                                              certstatus,
+                                              server_list[server].session,
+                                              &errorstr)) {
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    close_server(server, empty_string);
+                    say("Connection closed from %s: %s",
+                        server_list[server].name,
+                        errorstr ? errorstr : "N/A");
+                    new_free(&errorstr);
+                    return;
                 }
                 new_free(&errorstr);
+            } else {
+                new_free(&errorstr);
+            }
+
+            /* Report the negotiated TLS parameters - in particular the
+             * key exchange group - so the user can see what was actually
+             * used, e.g. whether the default post-quantum hybrid group
+             * (X25519-MLKEM768, see the priority-selection note above)
+             * was negotiated, or a classical group (server without PQ
+             * support, or a libgnutls built without leancrypto).  One
+             * line per connection, mirroring the notice UnrealIRCd
+             * sends server-side (src/modules/nick.c). */
+            {
+                const char *grp = gnutls_group_get_name(
+                                      gnutls_group_get(server_list[server].session));
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    gnutls_protocol_get_name(
+                        gnutls_protocol_get_version(server_list[server].session)),
+                    grp ? grp : "?");
             }
 #elif defined(HAVE_OPENSSL)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            OPENSSL_init_ssl(OPENSSL_INIT_SSL_DEFAULT, NULL);
+#else
             SSLeay_add_ssl_algorithms();
             SSL_load_error_strings();
+#endif
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            server_list[server].ctx = SSL_CTX_new(TLS_client_method());
+#else
             server_list[server].ctx = SSL_CTX_new(SSLv23_client_method());
+#endif
             CHK_NULL(server_list[server].ctx);
+
+            /* Enforce minimum TLS 1.2 */
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+            SSL_CTX_set_min_proto_version(server_list[server].ctx, TLS1_2_VERSION);
+#elif OPENSSL_VERSION_NUMBER >= 0x10000000L
+            SSL_CTX_set_options(server_list[server].ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1);
+#endif
+
+            /* Post-quantum posture: no group
+             * list is set on purpose.  OpenSSL >= 3.5 negotiates the
+             * hybrid X25519MLKEM768 group (ML-KEM-768 + X25519,
+             * RFC 9794) by default for TLS 1.3 - verified against
+             * OpenSSL 3.5.5 by tools/pq-tls-test.py.  TLS 1.2 remains
+             * classical ECDHE: post-quantum key exchange is TLS 1.3-only
+             * in TLS, an inherent limitation.  If a future OpenSSL ever
+             * changes the default, add an explicit
+             * SSL_CTX_set1_groups_list() policy here (PQ group first). */
+
             server_list[server].ssl_fd = SSL_new(server_list[server].ctx);
             CHK_NULL(server_list[server].ssl_fd);
+            if (tls_name_is_dns(server_list[server].name))
+                SSL_set_tlsext_host_name(server_list[server].ssl_fd,
+                                         server_list[server].name);
 
+            /* Use SSL_VERIFY_NONE so that SSL_connect() succeeds even with
+             * self-signed certs (common for IRC bouncers like ZNC).
+             * Certificate verification is done manually below, controlled
+             * by the SSL_VERIFY_CERTIFICATE setting (default: enabled). */
             SSL_CTX_set_verify(server_list[server].ctx, SSL_VERIFY_NONE, NULL);
             SSL_CTX_set_default_verify_paths(server_list[server].ctx);
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                SSL_CTX_load_verify_locations(server_list[server].ctx,
-                                              cafile,
-                                              NULL);
+                if (!SSL_CTX_load_verify_locations(server_list[server].ctx,
+                                                   cafile,
+                                                   NULL)) {
+                    /* fail closed - the configured CA bundle
+                     * could not be loaded, so the peer certificate cannot
+                     * be verified against it.  Previously the return value
+                     * was ignored and the connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        ERR_error_string(ERR_get_error(), NULL));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        SSL_free(server_list[server].ssl_fd);
+                        server_list[server].ssl_fd = NULL;
+                        SSL_CTX_free(server_list[server].ctx);
+                        server_list[server].ctx = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             SSL_set_fd(server_list[server].ssl_fd, server_list[server].read);
             err = SSL_connect(server_list[server].ssl_fd);
-            CHK_SSL(err);
+            if (err <= 0) {
+                int ssl_err = SSL_get_error(server_list[server].ssl_fd, err);
+                say("SSL connect failed with %s (error %d)",
+                    server_list[server].name, ssl_err);
+                SSL_free(server_list[server].ssl_fd);
+                server_list[server].ssl_fd = NULL;
+                SSL_CTX_free(server_list[server].ctx);
+                server_list[server].ctx = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            cert = SSL_get1_peer_certificate(server_list[server].ssl_fd);
+#else
             cert = SSL_get_peer_certificate(server_list[server].ssl_fd);
-            if (cert) {
+#endif
+            if (!cert) {
+                /* fail closed - a missing peer certificate is a
+                 * hard failure when verification is enabled.  Previously
+                 * the whole check was skipped for a NULL cert (fail open). */
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: %s presented no certificate - rejecting "
+                        "(SSL_VERIFY_CERTIFICATE is ON)",
+                        server_list[server].name);
+                    SSL_free(server_list[server].ssl_fd);
+                    server_list[server].ssl_fd = NULL;
+                    SSL_CTX_free(server_list[server].ctx);
+                    server_list[server].ctx = NULL;
+                    close_server(server, empty_string);
+                    return;
+                }
+                say("SSL: %s presented no certificate",
+                    server_list[server].name);
+            } else {
                 certstatus = SSL_get_verify_result(server_list[server].ssl_fd);
+                say_peer_cert_chain(server_list[server].ssl_fd,
+                                    server_list[server].name);
                 if (CheckCertValidityOpenSSL(server_list[server].name,
                                              certstatus,
                                              cert,
                                              &errorstr)) {
                     if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        X509_free(cert);
                         close_server(server, empty_string);
                         say("Connection closed from %s: %s",
                             server_list[server].name,
@@ -1655,12 +2760,56 @@ login_to_server(int server)
                     }
                 }
                 new_free(&errorstr);
+                X509_free(cert);
             }
+
+            /* Report the negotiated TLS parameters (GnuTLS counterpart
+             * above).  SSL_get_negotiated_group()/SSL_group_to_name()
+             * are OpenSSL 3.0+; hybrid PQ group names such as
+             * X25519MLKEM768 are dynamically allocated NIDs, so the
+             * name lookup must go through SSL_group_to_name(). */
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            {
+                int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+                const char *grp = gnid ?
+                    SSL_group_to_name(server_list[server].ssl_fd, gnid) : NULL;
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    SSL_get_version(server_list[server].ssl_fd),
+                    grp ? grp : "?");
+            }
+#else
+            say("SSL: connected to %s with %s",
+                server_list[server].name,
+                SSL_get_version(server_list[server].ssl_fd));
+#endif
 #endif
 
             server_list[server].flags &= ~SSL_CONNECT;
         }
+
+        /* wss://: route the WebSocket's I/O through the TLS session
+	 * before the WebSocket handshake runs. */
+        ws_attach_ssl(server);
 #endif
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * Complete the WebSocket handshake (RFC 6455) before any IRC
+		 * traffic is sent. On failure tear the connection down the
+		 * same way the SSL handshake failure path does.
+		 ************************************************************/
+	if (server_list[server].ws_mode && server_list[server].ws)
+	{
+		if (ws_client_handshake(server_list[server].ws,
+					server_list[server].name,
+					server_list[server].port,
+					server_list[server].ws_path))
+		{
+			ws_free(server_list[server].ws);
+			server_list[server].ws = (WebSocket *) 0;
+			close_server(server, empty_string);
+			return;
+		}
+	}
 /****************************************************************************/
 	irc2_login_to_server(server);
 }
@@ -1668,7 +2817,10 @@ login_to_server(int server)
 static	void
 irc2_login_to_server(int server)
 {
-
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+	if (sasl_start(server))
+		return;
+/****************************************************************************/
 	if (server_list[server].password)
 		send_to_server("PASS %s", server_list[server].password);
 	send_to_server("NICK %s", server_list[server].nickname);
@@ -1825,9 +2977,10 @@ display_server_list(void)
 				/*say("\t%d) %s %d%s", i,*/
 				say("\t%c%d) %s %d %s%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                        server_list[i].enable_ssl ? '!' : ' ',
+                                        server_list[i].enable_ssl ? '!' :
+                                        (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                        ' ',
+                                        server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                         i,
 /****************************************************************************/
@@ -1846,9 +2999,10 @@ display_server_list(void)
 					/*say("\t%d) %s %d (was %s)", i,*/
 					say("\t%c%d) %s %d %s(was %s)",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                                server_list[i].enable_ssl ? '!' : ' ',
+                                                server_list[i].enable_ssl ? '!' :
+                                                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                                ' ',
+                                                server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                                 i,
 /****************************************************************************/
@@ -1861,9 +3015,10 @@ display_server_list(void)
 					/*say("\t%d) %s %d (%s)", i,*/
 					say("\t%c%d) %s %d %s(%s) %s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                                server_list[i].enable_ssl ? '!' : ' ',
+                                                server_list[i].enable_ssl ? '!' :
+                                                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                                ' ',
+                                                server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                                 i,
 /****************************************************************************/
@@ -1960,10 +3115,20 @@ servercmd(char *command, char *args, char *subargs)
 	int	port_num,
 		i,
 		new_server_flags;
+/**** WebSocket (IRCv3 ws://) support: was an explicit port given? ****/
+	int	port_given = 0;
 
 /**************************** Patched by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
         SSLconnect = 0;
+#endif
+/****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support ****/
+        WSconnect = 0;
+        WSpath[0] = '\0';
+/**** WebSocket (IRCv3 wss://) support ****/
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+        WSSconnect = 0;
 #endif
 /****************************************************************************/
 	if ((server = next_arg(args, &args)) != NULL)
@@ -2018,6 +3183,8 @@ servercmd(char *command, char *args, char *subargs)
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                         else if (!strncmp(server, "SSL", len)) SSLconnect = 1;
 #endif
+/**** WebSocket (IRCv3 ws://) support ****/
+			else if (!strncmp(server, "WS", len)) WSconnect = 1;
 /****************************************************************************/
 			else
 			{
@@ -2031,16 +3198,69 @@ servercmd(char *command, char *args, char *subargs)
 			}
 		}
 
+/**** WebSocket (IRCv3 ws://) support ******************************
+		 * /server ws://host[:port] [password [nick]] -- strip the URI
+		 * scheme and remember that a WebSocket connection was asked
+		 * for. wss:// does the same and upgrades the connection to
+		 * TLS (default port 443) before the WebSocket handshake.
+		 ***********************************************************/
+		if (!strncasecmp(server, "ws://", 5))
+		{
+			server += 5;
+			WSconnect = 1;
+		}
+		else if (!strncasecmp(server, "wss://", 6))
+		{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			server += 6;
+			WSconnect = 1;
+			WSSconnect = 1;
+#else
+			say("SERVER: wss:// (WebSocket over TLS) requires a build with SSL support");
+			return;
+#endif
+		}
+/****************************************************************************/
+/**** reject control characters in the server name
+	 * before it is parsed or stored (CR/LF injection into the
+	 * WebSocket request line / Host: header on ws://, wss://). ****/
+		if (server_name_has_ctrl(server))
+		{
+			say("SERVER: server name contains invalid characters");
+			WSconnect = 0;
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			WSSconnect = 0;
+#endif
+			return;
+		}
+/****************************************************************************/
+/**** WebSocket (IRCv3 ws://) support: ws://host/path[:port] ****/
+		if (WSconnect && ws_split_path(server, WSpath) < 0)
+		{
+			say("SERVER: invalid WebSocket path");
+			WSconnect = 0;
+			WSpath[0] = '\0';
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			WSSconnect = 0;
+#endif
+			return;
+		}
+/****************************************************************************/
+
 		if (index(server, ':') != NULL)
 		{
 			parse_server_info(&server, &port, &password, &nick, &group);
 			if (!strlen(server))
 			{
 				say("Server name required");
+/**** WebSocket (IRCv3 ws://) support: don't leak the request ****/
+				WSconnect = 0;
+/****************************************************************************/
 				return;
 			}
 			if (port && *port) {
 				port_num = atoi(port);
+				port_given = (port_num != 0);
 				if (!port_num)
 					port_num = irc_port;
 			} else
@@ -2051,6 +3271,7 @@ servercmd(char *command, char *args, char *subargs)
 			if ((port = next_arg(args, &args)) != NULL)
 			{
 				port_num = atoi(port);
+				port_given = (port_num != 0);
 				if (!port_num)
 					port_num = irc_port;
 				if ((password = next_arg(args, &args)) != NULL)
@@ -2059,6 +3280,18 @@ servercmd(char *command, char *args, char *subargs)
 			else
 				port_num = -1;
 		}
+/**** WebSocket (IRCv3 ws://) support: IRCv3 default ports when none
+	 * given -- 80 for ws://, 443 for wss:// (TLS).
+	 **************************************************************/
+		if (WSconnect && !port_given)
+		{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+			port_num = WSSconnect ? 443 : 80;
+#else
+			port_num = 80;
+#endif
+		}
+/****************************************************************************/
 
 		if (nick && *nick)
 			malloc_strcpy(&connect_next_nick, nick);
@@ -2637,11 +3870,6 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	int	des;
 	size_t	len;
 	int	server = from_server;
-#ifdef HAVE_STDARG_H
-	va_list vlist;
-
-	va_start(vlist, format);
-#endif
 
 	if (in_send_to_server)
 		return;
@@ -2654,8 +3882,15 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	{
 		server_list[server].sent = 1;
 #ifdef HAVE_STDARG_H
-		vsnprintf(buf, sizeof lbuf, format, vlist);
-		va_end(vlist);
+ /**** PATCHED (static analysis): confine va_start/va_end to
+	 * the block that needs them, so no exit path leaks the va_list. */
+		{
+			va_list vlist;
+
+			va_start(vlist, format);
+			vsnprintf(buf, sizeof lbuf, format, vlist);
+			va_end(vlist);
+		}
 #else
 
 		snprintf(buf, sizeof lbuf, format, arg1, arg2, arg3, arg4, arg5,
@@ -2665,14 +3900,29 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 		if (len > (IRCD_BUFFER_SIZE - 2))
  			lbuf[IRCD_BUFFER_SIZE - 2] = (char) 0;
 /**************************** Patched by Flier ******************************/
-                Trace(SZ_TRACE_IO, "--> %d: %s", server, lbuf);
+/**** PATCHED by Flier: SASL, do not trace AUTHENTICATE payloads ****/
+                if (strncmp(lbuf, "AUTHENTICATE ", 13))
+                    Trace(SZ_TRACE_IO, "--> %d: %s", server, lbuf);
+                else
+                    Trace(SZ_TRACE_IO, "--> %d: AUTHENTICATE <hidden>", server);
 /****************************************************************************/
-		len++;
- 		strmcat(lbuf, "\n", IRCD_BUFFER_SIZE);
+		strmcat(lbuf, "\n", IRCD_BUFFER_SIZE);
+		len = strlen(lbuf);
 
 		if (do_hook(RAW_SEND_LIST, "%s", lbuf))
 		{
-/**************************** Patched by Flier ******************************/
+/**** WebSocket (IRCv3 ws://) support ******************************
+			 * Wrap the formatted line (minus the trailing newline,
+			 * which ws_send_line() strips defensively) as a single
+			 * masked frame; the core does a blocking write-all,
+			 * so partial writes are not a concern here.
+			 ********************************************************/
+			if (server_list[server].ws_mode && server_list[server].ws)
+			{
+				ws_send_line(server_list[server].ws, lbuf);
+			}
+			else
+/**** Patched by Flier ******************************/
 #if defined(HAVE_SSL)
                         if (server_list[server].enable_ssl &&
                             server_list[server].session) {
@@ -2680,6 +3930,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!gnutls_transport_get_ptr(server_list[server].session)) {
                                 say("SSL write error - ssl socket");
+				/* PATCHED: clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = gnutls_record_send(server_list[server].session,
@@ -2692,6 +3945,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!server_list[server].ssl_fd) {
                                 say("SSL write error - ssl socket = 0");
+				/* PATCHED: clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = SSL_write(server_list[server].ssl_fd, lbuf, len);
@@ -2729,11 +3985,24 @@ connect_to_unix(int port, char *path)
 	int	    sock;
 
 	sock = socket(AF_UNIX, SOCK_STREAM, 0);
+	/* PATCHED (static analysis): socket() can fail; using the
+	 * -1 return value in connect() is pointless, so bail out early. */
+	if (sock < 0)
+		return -1;
 
 	un.sun_family = AF_UNIX;
-	snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port);
+	/* PATCHED (static analysis): sun_path is sized from the
+	 * *formatted* name (truncated to 100 chars), so the sockaddr length
+	 * must match what snprintf() actually wrote -- strlen(path)+2 can
+	 * run past the end of un.sun_path for long paths. */
+	if (snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port)
+	    >= (int) sizeof(un.sun_path))
+	{
+		new_close(sock);
+		return -1;
+	}
 
- 	if (connect(sock, (struct sockaddr *)&un, (int)strlen(path)+2) == -1)
+ 	if (connect(sock, (struct sockaddr *)&un, (int) sizeof(un.sun_family) + strlen(un.sun_path) + 1) == -1)
 	{
 		new_close(sock);
 		return -1;
@@ -2786,13 +4055,9 @@ create_server_list(void)
 static	void
 add_to_server_buffer(int server, char *buf)
 {
+	/* buf already includes the previously saved partial line */
 	if (buf && *buf)
-	{
-		if (server_list[server].buffer)
-			malloc_strcat(&server_list[server].buffer, buf);
-		else
-			malloc_strcpy(&server_list[server].buffer, buf);
-	}
+		malloc_strcpy(&server_list[server].buffer, buf);
 }
 
 void
@@ -2900,4 +4165,69 @@ find_server_group_name(int number)
 		if (g->number == number)
 			return g->name;
 	return empty_string;
+}
+
+/* Report the TLS parameters negotiated for a server connection, so that
+ * /SZINFO can tell the user whether the connection is protected by
+ * post-quantum key exchange.  Prints one or more lines via say().
+ * Does nothing meaningful when the server is not an SSL connection. */
+void ScrollZInfoSSL(int server)
+{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+    if (!CheckServer(server))
+        return;	/* not connected: /SZINFO shows no connection lines */
+    if (!server_list[server].enable_ssl)
+    {
+        say("SSL: not in use for this connection");
+        return;
+    }
+#if defined(HAVE_SSL)
+    if (!server_list[server].session)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = gnutls_group_get_name(
+                              gnutls_group_get(server_list[server].session));
+        const char *cs = gnutls_ciphersuite_get(server_list[server].session);
+        int pq = grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"));
+
+        say("SSL: %s, cipher suite %s",
+            gnutls_protocol_get_name(
+                gnutls_protocol_get_version(server_list[server].session)),
+            cs ? cs : "?");
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            pq ? "post-quantum hybrid (ML-KEM)"
+               : "classical (no post-quantum key exchange)");
+        say_peer_cert_chain(server_list[server].session,
+                            server_list[server].name);
+    }
+#elif defined(HAVE_OPENSSL)
+    if (!server_list[server].ssl_fd)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = NULL;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+        if (gnid)
+            grp = SSL_group_to_name(server_list[server].ssl_fd, gnid);
+#endif
+        say("SSL: %s, cipher suite %s",
+            SSL_get_version(server_list[server].ssl_fd),
+            SSL_get_cipher(server_list[server].ssl_fd));
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"))
+                ? "post-quantum hybrid (ML-KEM)"
+                : "classical (no post-quantum key exchange)");
+#endif
+        say_peer_cert_chain(server_list[server].ssl_fd,
+                            server_list[server].name);
+    }
+#endif
+#endif
 }

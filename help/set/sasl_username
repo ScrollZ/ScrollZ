@@ -1,0 +1,12 @@
+! Copyright (c) 2026 Flier
+!
+! All rights reserved.  See the HELP SCROLLZ COPYRIGHT file for more
+! information.
+!
+Usage: SET SASL_USERNAME <username>
+  Sets the SASL account username to authenticate as during IRCv3 SASL
+  negotiation.  If unset or empty, ScrollZ defaults to using your current
+  IRC nickname.
+
+See also:
+  SET SASL_PASSWORD, SET SASL_MECHANISM, SET SASL_AUTHZID

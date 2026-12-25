@@ -859,13 +859,15 @@ process_hostname(void)
 static	char	*
 get_arg(char *arg, char *next, int *ac)
 {
-	(*ac)++;
 	if (*arg)
 		return (arg);
 	else
 	{
 		if (next)
+		{
+			(*ac)++;
 			return (next);
+		}
 		fprintf(stderr, "irc: missing parameter\n");
                 exit(1);
  		return (0); /* cleans up a warning */
@@ -1271,7 +1273,10 @@ TimerTimeout(struct timeval *tv)
             largest.tv_sec = PendingTimers->time;
             largest.tv_usec = PendingTimers->microseconds;
         }
-        if (do_clock && (sec_to_minute < current.tv_sec + largest.tv_sec)) {
+        /* only wake up for the clock if it ticks before the next timer
+           (this used to compare a duration with an absolute time, so
+           every timer was delayed until the next minute boundary) */
+        if (do_clock && (current.tv_sec + sec_to_minute < largest.tv_sec)) {
             largest.tv_sec = current.tv_sec + sec_to_minute;
             largest.tv_usec = 0;
         }
@@ -1504,6 +1509,25 @@ irc_io(char *prompt, void (*func) _((u_int, char *)), int my_use_input, int loop
 				dcc_check(&rd, &wd);
 			if (!break_io_processing)
 				do_server(&rd, &wd);
+			/**** WebSocket: drain lines already decoded in
+				 * userspace.  select() cannot report them (the
+				 * socket has no pending bytes), so re-run
+				 * do_server() while any server still has
+				 * complete lines queued -- otherwise a TLS 1.3
+				 * burst (welcome + MOTD + numerics in one
+				 * flight) would surface only the first line
+				 * until the next unrelated wakeup (typically
+				 * user input).  The guard bounds the loop if a
+				 * line is ever queued without being
+				 * consumable. ****/
+			{
+				int drain_guard = 0;
+
+				while (!break_io_processing && server_lines_queued() &&
+				       drain_guard++ < 1024)
+					do_server(&rd, &wd);
+			}
+			/**** end WebSocket drain ****/
 			set_current_screen(old_current_screen);
 			for (screen = screen_list; screen &&
 				!break_io_processing; screen = screen->next)

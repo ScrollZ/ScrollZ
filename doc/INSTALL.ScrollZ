@@ -89,6 +89,45 @@ notes on SOCKS support.
      connects.  if you don't know what this means, don't worry about it.
 
 
+notes on SSL support.
+
+  o  ScrollZ can be compiled with either GnuTLS or OpenSSL, but not
+     both in the same build: if GnuTLS is enabled, the OpenSSL check
+     is skipped (and vice versa, OpenSSL is only checked when GnuTLS
+     is not enabled).
+
+  o  for GnuTLS support, use `configure --with-ssl'.  this requires
+     the GnuTLS development files (Debian/Ubuntu package:
+     `libgnutls28-dev') AND `pkg-config' (Debian/Ubuntu package:
+     `pkg-config' or `pkgconf'), because the configure test for
+     GnuTLS relies on `pkg-config --exists gnutls'.  without
+     pkg-config installed, the check silently reports
+     `checking for GNU TLS: no' even when GnuTLS is installed.
+
+  o  you can also point `--with-ssl' at a private prefix containing a
+     GnuTLS installation: `configure --with-ssl=/path/to/prefix'
+     uses `-I$prefix/include' and `-L$prefix/lib -lgnutls' directly
+     (the `pkg-config --exists gnutls' gate still applies, so export
+     PKG_CONFIG_PATH=$prefix/lib/pkgconfig as well).  the build
+     automatically adds `-lleancrypto' to the link when it resolves —
+     required when that GnuTLS was built `--with-leancrypto' for
+     post-quantum key exchange (ML-KEM hybrids) — and bakes a runtime
+     RPATH for $prefix/lib into the binary, so it runs without
+     LD_LIBRARY_PATH even though libgnutls itself depends on
+     libleancrypto.
+
+  o  for OpenSSL support, use `configure --with-openssl'.  this
+     requires the OpenSSL development files (Debian/Ubuntu package:
+     `libssl-dev').  you can optionally pass a prefix
+     (`--with-openssl=/path') which must contain include/ and lib/
+     directories.
+
+  o  if both options are passed, GnuTLS wins; if neither library is
+     found, ScrollZ builds without SSL support.  after running
+     configure, check include/config.h for HAVE_SSL (GnuTLS) or
+     HAVE_OPENSSL to confirm which backend was enabled.
+
+
 notes on portability and bugs.
 
   o  if you encounter a bug, send the bug report with as much details

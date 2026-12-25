@@ -596,7 +596,7 @@ whois_oper(char *from, char **ArgList)
 						   : " (is an IRC operator)");*/
 #ifdef WANTANSI
 #ifdef GENX
-                                put_it("%s³    %sircop%s ³ %s %s",numeric_banner(),
+                                put_it("%sï¿½    %sircop%s ï¿½ %s %s",numeric_banner(),
                                        CmdsColors[COLWHOIS].color5,Colors[COLOFF],nick,
                                        ArgList[1]);
 #elif defined(CELECOSM)
@@ -629,7 +629,7 @@ void whois_admin(char *from, char **ArgList)
             if (do_hook(current_numeric,"%s %s %s",from,nick,ArgList[1])) {
 #ifdef WANTANSI
 #ifdef GENX
-                put_it("%s³    %sadmin%s ³ %s %s",
+                put_it("%sï¿½    %sadmin%s ï¿½ %s %s",
                        numeric_banner(),CmdsColors[COLWHOIS].color5,
                        Colors[COLOFF],nick,ArgList[1]);
 #elif defined(CELECOSM)
@@ -661,7 +661,7 @@ void whois_secure(char *from, char **ArgList)
             if (do_hook(current_numeric, "%s %s %s", from, nick, ArgList[1])) {
 #ifdef WANTANSI
 #ifdef GENX
-                put_it("%s³    %ssecure%s ³ %s %s",
+                put_it("%sï¿½    %ssecure%s ï¿½ %s %s",
                        numeric_banner(), CmdsColors[COLWHOIS].color5,
                        Colors[COLOFF], nick, ArgList[1]);
 #elif defined(CELECOSM)
@@ -693,7 +693,7 @@ void whois_identified(char *from, char **ArgList)
             if (do_hook(current_numeric, "%s %s %s", from, nick, ArgList[1])) {
 #ifdef WANTANSI
 #ifdef GENX
-                put_it("%s³    %sident%s ³ %s %s",
+                put_it("%sï¿½    %sident%s ï¿½ %s %s",
                        numeric_banner(), CmdsColors[COLWHOIS].color5,
                        Colors[COLOFF], nick, ArgList[1]);
 #elif defined(CELECOSM)
@@ -726,7 +726,7 @@ void whois_actually(char *from, char **ArgList)
             if (do_hook(current_numeric, "%s %s %s", from, nick, ip)) {
 #ifdef WANTANSI
 #ifdef GENX
-                put_it("%s³ %sactually%s ³ %s%s%s",
+                put_it("%sï¿½ %sactually%s ï¿½ %s%s%s",
                        numeric_banner(), CmdsColors[COLWHOIS].color5, Colors[COLOFF],
                        CmdsColors[COLWHOIS].color5, ip, Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -774,7 +774,7 @@ void whois_connecting(char *from, char **ArgList)
             if (do_hook(current_numeric, "%s %s %s", from, host, ip)) {
 #ifdef WANTANSI
 #ifdef GENX
-                put_it("%s³%sconnecting%s³ %s%s %s%s",
+                put_it("%sï¿½%sconnecting%sï¿½ %s%s %s%s",
                        numeric_banner(), CmdsColors[COLWHOIS].color5, Colors[COLOFF],
                        CmdsColors[COLWHOIS].color2, host, ip, Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -813,6 +813,8 @@ whois_lastcom(char *from, char **ArgList)
                 time_t  origidle;
                 time_t  signontime;
 
+                if (!ArgList[2] || !*ArgList[2])
+                    signedon=0;
                 for (nick=ArgList[2];nick && *nick;nick++)
                     signedon&=(*nick>='0' && *nick<='9');
                 if (signedon) {
@@ -866,11 +868,11 @@ whois_lastcom(char *from, char **ArgList)
 #ifdef WANTANSI
 #ifdef GENX
                         if (signedon)
-                            put_it("%s³     %sidle%s ³ %dd %dh %dm %ds (%s)",
+                            put_it("%sï¿½     %sidle%s ï¿½ %dd %dh %dm %ds (%s)",
                                    numeric_banner(),
                                    CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                                    days,hours,mins,secs,tmpbuf);
-                        else put_it("%s³     %sidle%s ³ %dd %dh %dm %ds",
+                        else put_it("%sï¿½     %sidle%s ï¿½ %dd %dh %dm %ds",
                                     numeric_banner(),
                                     CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                                     days,hours,mins,secs);
@@ -958,7 +960,9 @@ end_of_whois(char *from, char **ArgList)
 
 			thing = remove_from_whois_queue(parsing_server_index);
 			whois_stuff->not_on = 0;
-			thing->func(whois_stuff, thing->nick, thing->text);
+			/* only call back if a 311/314 populated the stuff */
+			if (whois_stuff->nick && whois_stuff->user && whois_stuff->host)
+				thing->func(whois_stuff, thing->nick, thing->text);
 			new_free(&whois_stuff->channels);
 			new_free(&thing->nick);
 			new_free(&thing->text);
@@ -1025,7 +1029,8 @@ no_such_nickname(char *from, char **ArgList, int dontshow)
 
 			thing = remove_from_whois_queue(parsing_server_index);
 			whois_stuff->not_on = 0;
-			thing->func(whois_stuff, thing->nick, thing->text);
+			if (whois_stuff->nick && whois_stuff->user && whois_stuff->host)
+				thing->func(whois_stuff, thing->nick, thing->text);
 			new_free(&whois_stuff->channels);
 			new_free(&thing->nick);
 			new_free(&thing->text);
@@ -1058,7 +1063,7 @@ no_such_nickname(char *from, char **ArgList, int dontshow)
             if (ptr && (whois_type_head(parsing_server_index)&(WHOIS_WHOIS|WHOIS_ISON2)) && !strcmp(ptr,nick)) {
                 thing=remove_from_whois_queue(parsing_server_index);
                 whois_stuff->not_on=0;
-                if (thing->func)
+                if (thing->func && whois_stuff->nick && whois_stuff->user && whois_stuff->host)
                     thing->func(whois_stuff,thing->nick,thing->text);
                 new_free(&whois_stuff->channels);
                 new_free(&thing->nick);
@@ -1127,7 +1132,7 @@ if (!from)
                                 char wabuf[COLORIZED_NICK_LEN];
                                 colorize_nick(who, wabuf, sizeof(wabuf));
 #ifdef GENX
-                                put_it("%s³     %saway%s ³ (%s) %s",numeric_banner(),
+                                put_it("%sï¿½     %saway%s ï¿½ (%s) %s",numeric_banner(),
                                         CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                                         wabuf,message);
 #elif defined(CELECOSM)
@@ -1329,6 +1334,11 @@ whois_ignore_walls(WhoisStuff *stuff, char *nick, char *text)
 	char	*ptr;
 	int	level;
 
+	/* PATCHED (static analysis): `stuff` was dereferenced in
+	 * the message_from() call below before the NULL check. */
+	if (!stuff)
+		return;
+
 	level = set_lastlog_msg_level(LOG_WALL);
  	save_message_from();
 	message_from(stuff->nick, LOG_WALL);
@@ -1371,7 +1381,9 @@ convert_to_whois(void)
 	WhoisQueue *thing;
 	void	(*func) _((WhoisStuff *, char *, char *));
 
-	if (!(whois_type_head(parsing_server_index) & (WHOIS_USERHOST|WHOIS_WHOIS|WHOIS_ISON2)))
+	int	type = whois_type_head(parsing_server_index);
+
+	if (type == -1 || !(type & (WHOIS_USERHOST|WHOIS_WHOIS|WHOIS_ISON2)))
 	{
 		say("Server does not support USERHOST");
 		return; /* USERHOST sent interactively. */
@@ -1550,12 +1562,17 @@ add_to_whois_queue(char *nick, void (*func)(WhoisStuff *, char *, char *), char 
  * here instead of 0 to work around picky compilers.
  */
 void
-add_ison_to_whois(char *nick, void (*func)(WhoisStuff *, char *, char *))
+add_ison_to_whois(char *nick, void (*func)(WhoisStuff *, char *, char *), ...)
 {
 #ifdef HAVE_STDARG_H
 	va_list vlist;
 
+	/* PATCHED (static analysis): the function is now formally
+	 * variadic so the va_list below is valid even though the queue
+	 * routine ignores it (format == NULL). */
+	va_start(vlist, func);
 	typed_add_to_whois_queue(WHOIS_ISON, nick, func, (char *) 0, vlist);
+	va_end(vlist);
 #else
 	typed_add_to_whois_queue(WHOIS_ISON, nick, func, (char *) 0, 0);
 #endif /* HAVE_STDARG_H */
@@ -1563,12 +1580,16 @@ add_ison_to_whois(char *nick, void (*func)(WhoisStuff *, char *, char *))
 
 /**************************** PATCHED by Flier ******************************/
 void
-add_userhost_to_whois(char *nick, void (*func)(WhoisStuff *, char *))
+add_userhost_to_whois(char *nick, void (*func)(WhoisStuff *, char *), ...)
 {
 #ifdef HAVE_STDARG_H
 	va_list vlist;
 
+	/* PATCHED (static analysis): formally variadic, see
+	 * add_ison_to_whois() above. */
+	va_start(vlist, func);
 	typed_add_to_whois_queue(WHOIS_USERHOST, nick, (void (*)(WhoisStuff *, char *, char *))func, (char *) 0, vlist);
+	va_end(vlist);
 #else
 	typed_add_to_whois_queue(WHOIS_USERHOST, nick, func, (char *) 0, 0);
 #endif /* HAVE_STDARG_H */

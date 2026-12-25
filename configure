@@ -6850,12 +6850,13 @@ $as_echo "no" >&6; }
          ssl=no
      else
          if test -d "$gnutls_prefix/include" -a -n "$gnutls_prefix"; then
-           CFLAGS="-I$gnutls_prefix/include"
+           CFLAGS="-I$gnutls_prefix/include $ocflags"
          else
            CFLAGS="$ocflags `pkg-config --cflags gnutls`"
          fi
          if test -d "$gnutls_prefix/lib" -a -n "$gnutls_prefix"; then
            LIBS="$olibs -L$gnutls_prefix/lib -lgnutls"
+                                                       LDFLAGS="$LDFLAGS -Wl,-rpath,$gnutls_prefix/lib -Wl,--disable-new-dtags"
          else
            LIBS="$olibs `pkg-config --libs gnutls`"
          fi
@@ -6878,6 +6879,33 @@ $as_echo "yes" >&6; }
          $as_echo "#define HAVE_SSL 1" >>confdefs.h
 
          ssl=yes
+                                                      { $as_echo "$as_me:${as_lineno-$LINENO}: checking for leancrypto (GnuTLS PQC backend)" >&5
+$as_echo_n "checking for leancrypto (GnuTLS PQC backend)... " >&6; }
+         ol_libs_save="$LIBS"
+         LIBS="$LIBS -lleancrypto"
+         cat confdefs.h - <<_ACEOF >conftest.$ac_ext
+/* end confdefs.h.  */
+
+#include <gnutls/gnutls.h>
+
+int
+main ()
+{
+ gnutls_check_version(NULL);
+  ;
+  return 0;
+}
+_ACEOF
+if ac_fn_c_try_link "$LINENO"; then :
+   { $as_echo "$as_me:${as_lineno-$LINENO}: result: yes" >&5
+$as_echo "yes" >&6; }
+else
+   { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
+$as_echo "no" >&6; }
+               LIBS="$ol_libs_save"
+fi
+rm -f core conftest.err conftest.$ac_objext \
+    conftest$ac_exeext conftest.$ac_ext
 else
    { $as_echo "$as_me:${as_lineno-$LINENO}: result: no" >&5
 $as_echo "no" >&6; }

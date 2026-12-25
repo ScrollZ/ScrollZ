@@ -143,8 +143,10 @@ char *OVuh(char *word)
     }
     if (tmphost) tmphost++;
     else return(word);
-    i = strlen(tmphost);
-    strmcpy(tmpbuf1, tmphost, i - sht + 1);
+    i = strlen(tmphost) - sht + 1;
+    if (i < 1) i = 1;
+    if (i > (int) sizeof(tmpbuf1)) i = sizeof(tmpbuf1);
+    strmcpy(tmpbuf1, tmphost, i);
     /* tmpbuf1 is the u@h, now colorize it */
     if ((tmpstr = index(tmpbuf1, '@'))) {
 	*tmpstr = '\0';
@@ -156,6 +158,7 @@ char *OVuh(char *word)
 	        CmdsColors[COLSETTING].color4, tmpstr, Colors[COLOFF],
 	        CmdsColors[COLMISC].color2, Colors[COLOFF]);
     }
+    else return(word);
     return(tmpbuf2);
 }
 
@@ -169,11 +172,13 @@ char *OVsvdmn(char *string)
     char tmpstr[mybufsize / 8];
     static char tmpbuf[mybufsize / 4];
 
+    if (!string) return("");
     c = rindex(string, '.');
     if (!c) return(string);
     i = strlen(string);
     l = strlen(c);
     i -= l;  /* Length of top */
+    if (i + 1 > (int) sizeof(tmpstr)) i = sizeof(tmpstr) - 1;
     strmcpy(tmpstr, string, i+1);
     if (!(d = rindex(tmpstr, '.'))) d = c; /* Extract domain */
     d++;
@@ -329,7 +334,7 @@ void OVformat(char *line, char *from)
         strcpy(word1,OVgetword(0,5,tmpline));  /* High speed */
         strcpy(word2,OVgetword(0,7,tmpline));  /* Low speed */
 #ifdef CELECOSM
-        snprintf(tmpbuf,sizeof(tmpbuf),"high-traffic mode: %s%s%s ò %s%s%s",
+        snprintf(tmpbuf,sizeof(tmpbuf),"high-traffic mode: %s%s%s ï¿½ %s%s%s",
                 CmdsColors[COLOV].color1,word1,Colors[COLOFF],
                 CmdsColors[COLOV].color2,word2,Colors[COLOFF]);
 #elif defined(OGRE)
@@ -724,7 +729,7 @@ void OVformat(char *line, char *from)
                 CmdsColors[COLOV].color1,word2,Colors[COLOFF],word1);
 #endif
     }
-    else if (!strncmp(tmpline,"Too many connect",16)) strcpy(tmpbuf,line);
+    else if (!strncmp(tmpline,"Too many connect",16)) strmcpy(tmpbuf,line,sizeof(tmpbuf));
     else if (!strncmp(tmpline,"Possible bot",12)) {
 	strcpy(word1,OVgetword(0,3,tmpline));  /* Botnick */
 	strcpy(word2,OVgetword(0,4,tmpline));  /* user@host */
@@ -776,7 +781,7 @@ void OVformat(char *line, char *from)
                 CmdsColors[COLOV].color2,word1,Colors[COLOFF]);
 #endif
     }
-    else if (!strncmp(line,"Message",7)) strcpy(tmpbuf,line);
+    else if (!strncmp(line,"Message",7)) strmcpy(tmpbuf,line,sizeof(tmpbuf));
     else if (!strncmp(tmpline,"Received SQUIT",14)) {
 	strcpy(word1,OVgetword(0,3,tmpline));  /* Server */
 	strcpy(word2,OVgetword(0,5,tmpline));  /* SQUITer */

@@ -49,28 +49,29 @@ void initb64(void) {
 int b64toh(char *b, char *d) {
     unsigned int i, k, l;
 
+    if (!b || !d) return 0;
     l = strlen(b);
     if (l < 2) return 0;
     i = 0;
     k = 0;
     while (1) {
         i++;
-        if (k + 1 < l) d[i - 1] = ((b64buf[(b[k])]) << 2);
+        if (k + 1 < l) d[i - 1] = ((b64buf[(unsigned char)(b[k])]) << 2);
         else break;
         k++;
-        if (k < l) d[i - 1] |= ((b64buf[(b[k])] )>> 4);
+        if (k < l) d[i - 1] |= ((b64buf[(unsigned char)(b[k])]) >> 4);
         else break;
         i++;
-        if (k + 1 < l) d[i - 1] = ((b64buf[(b[k])]) << 4);
+        if (k + 1 < l) d[i - 1] = ((b64buf[(unsigned char)(b[k])]) << 4);
         else break;
         k++;
-        if (k < l) d[i - 1] |= ((b64buf[(b[k])]) >> 2);
+        if (k < l) d[i - 1] |= ((b64buf[(unsigned char)(b[k])]) >> 2);
         else break;
         i++;
-        if (k + 1 < l) d[i - 1] = ((b64buf[(b[k])]) << 6);
+        if (k + 1 < l) d[i - 1] = ((b64buf[(unsigned char)(b[k])]) << 6);
         else break;
         k++;
-        if (k < l) d[i - 1] |= (b64buf[(b[k])]);
+        if (k < l) d[i - 1] |= (b64buf[(unsigned char)(b[k])]);
         else break;
         k++;
     }
@@ -236,19 +237,17 @@ int encrypt_string(char *key, char *str, char *dest, int len) {
     char *s, *d;
     int i;
 
+    if ((!key) || (!key[0]) || !str || !dest || len <= 0) return 0;
     /* Pad fake string with 8 bytes to make sure there's enough */
     s = (char *) malloc(len + 9);
+    if (!s) return 0;
     strncpy(s, str, len);
-    s[len]=0;
-    if ((!key) || (!key[0])) {
-		new_free(&s);
-		return 0;
-	}
-    p = s;
+    s[len] = 0;
+    p = (unsigned char *)s;
     while (*p) p++;
     for (i = 0; i < 8; i++) *p++ = 0;
     blowfish_init((unsigned char *) key, strlen(key));
-    p = s;
+    p = (unsigned char *)s;
     d = dest;
     while (*p) {
         left = ((*p++) << 24);
@@ -413,9 +412,10 @@ int FishDecrypt(char *dest, char *src, char *key, int bufsize)
           1 ... public msg */
 int FishEncrypt(char *dest, char *src, char *key, int bufsize, int type)
 {
-    int len = strlen(src);
+    int len;
     int i = 0, j, padlen;
     int dopad = 1;
+    int max_len;
     char tmp[mybufsize];
     char msg[mybufsize];
     char *x = src;
@@ -423,6 +423,10 @@ int FishEncrypt(char *dest, char *src, char *key, int bufsize, int type)
 #define NUM_PADCHARS 4
     padstr padchars[NUM_PADCHARS] = { { 1, ALL_OFF }, { 2, BOLD_TOG },
                                       { 2, REV_TOG }, { 2, UND_TOG  } };
+
+    if (!dest || !src || !key || bufsize <= 0) return 0;
+
+    len = strlen(src);
 
     /* check if msg padding is enabled for given msg type */
     switch (type) {
@@ -461,9 +465,29 @@ int FishEncrypt(char *dest, char *src, char *key, int bufsize, int type)
         }
         len = strlen(msg);
     }
-    else strncpy(msg, src, sizeof(msg));
-    if (sizeof(tmp) < len) len = sizeof(tmp);
-    encrypt_string(key, msg, tmp, len);
+    else {
+        strmcpy(msg, src, sizeof(msg));
+        len = strlen(msg);
+    }
+
+    max_len = ((int)sizeof(tmp) - 1) / 12 * 8;
+    if (bufsize > 5 && (((bufsize - 5) / 12) * 8) < max_len)
+        max_len = ((bufsize - 5) / 12) * 8;
+
+    if (max_len <= 0) {
+        *dest = '\0';
+        return 0;
+    }
+
+    if (len > max_len) {
+        len = max_len;
+        msg[len] = '\0';
+    }
+
+    if (!encrypt_string(key, msg, tmp, len)) {
+        *dest = '\0';
+        return 0;
+    }
     snprintf(dest, bufsize, "%s%s", SZBLOWSTR1, tmp);
     return(2);
 }

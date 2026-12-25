@@ -159,11 +159,18 @@ load_menu(char *FileName)
 				continue;
 			}
 			install_menu(NewMenu, CurTotal);
+			CurTotal = 0;
 			NewMenu = create_new_menu();
 			malloc_strcpy(&NewMenu->Name, line);
 		}
 		else if (!my_stricmp(command, "OPTION"))
 		{
+			if (!NewMenu)
+			{
+				say("OPTION before MENU in line %d of %s",
+						linenum, FileName);
+				continue;
+			}
 			if (!(name = new_next_arg(line, &line)) ||
 			    !(func = next_arg(line, &line)))
 			{
@@ -227,6 +234,8 @@ ShowMenuByWindow(Window *window, int flags)
 		if ((len = strlen(ThisMenu->Options[i]->Name))>largest)
 			largest = len;
 	NumPerLine = (current_screen->co - current_screen->co % (largest + 3)) / (largest + 3);
+	if (NumPerLine < 1)
+		NumPerLine = 1;
 	menu_info->items_per_line = NumPerLine;
 	menu_info->lines = 0;
 	for (i = 0; i < ThisMenu->TotalOptions; i++)
@@ -247,8 +256,10 @@ ShowMenuByWindow(Window *window, int flags)
 				term_bold_on();
 			term_move_cursor((i % NumPerLine) * (largest + 3),
 				window->top+menu_info->lines);
-			fwrite(ThisMenu->Options[i]->Name,
-				strlen(ThisMenu->Options[i]->Name), 1, stdout);
+			len = strlen(ThisMenu->Options[i]->Name);
+			if (len > current_screen->co)
+				len = current_screen->co;
+			fwrite(ThisMenu->Options[i]->Name, len, 1, stdout);
 			if (i == CursorLoc && !(flags & SMF_NOCURSOR))
 				term_standout_off();
 			else

@@ -238,8 +238,12 @@ int EncryptString(char *dest, char *src, char *key, int bufsize, int szenc, int 
 {
     int i;
     int oldk = 0;
+    int prefix_len;
+    int max_blocks, max_in;
     unsigned int l, r;
     unsigned char *s, *d;
+
+    if (!dest || !src || !key || bufsize <= 0) return 0;
 
     if (szenc == 1) {
         if (*key == SZOLDCRYPT) {
@@ -253,17 +257,29 @@ int EncryptString(char *dest, char *src, char *key, int bufsize, int szenc, int 
     }
 #endif
     else oldk = 1;
+
+    prefix_len = szenc ? 4 : 0;
+    if (bufsize <= prefix_len + 12) {
+        *dest = '\0';
+        return 0;
+    }
+
+    max_blocks = (bufsize - prefix_len - 1) / 12;
+    max_in = max_blocks * 8;
+    if (max_in > (int)sizeof(encrbuf) - 9)
+        max_in = sizeof(encrbuf) - 9;
+
     BlowfishInit(key, strlen(key), oldk);
-    strmcpy(encrbuf, src, bufsize);
-    s = encrbuf + strlen(encrbuf);
+    strmcpy(encrbuf, src, max_in + 1);
+    s = (unsigned char *)encrbuf + strlen(encrbuf);
     for (i = 0; i < 8; i++) *s ++= '\0';
-    s = encrbuf;
-    d = dest;
+    s = (unsigned char *)encrbuf;
+    d = (unsigned char *)dest;
     if (szenc) {
         strcpy(dest, oldk ? SZCRYPTSTROLD : SZCRYPTSTR);
         d += strlen(dest);
     }
-    while (s && *s) {
+    while (*s && ((d - (unsigned char *)dest) + 12 < bufsize)) {
         l =((*s++) << 24); l |= ((*s++) << 16); l |=((*s++) << 8); l |= *s++;
         r =((*s++) << 24); r |= ((*s++) << 16); r |=((*s++) << 8); r |= *s++;
         BlowfishEncipher(&l, &r);
@@ -292,32 +308,44 @@ int DecryptString(char *dest, char *src, char *key, int bufsize, int szenc)
 {
     int i;
     int oldk = 0;
+    int len;
     unsigned int l, r;
-    unsigned char *s, *d, *x = src;
+    unsigned char *s, *d, *x = (unsigned char *)src;
+
+    if (!dest || !src || !key || bufsize <= 0) return 0;
 
     if (szenc) {
-        if (!(!strncmp(x, SZCRYPTSTR, 4) || !strncmp(x, SZCRYPTSTROLD, 4) ||
-              !strncmp(x, SZBLOWSTR1, 4) || !strncmp(x, SZBLOWSTR2, 5))) {
-            strmcpy(dest, x, bufsize);
+        if (!(!strncmp((char *)x, SZCRYPTSTR, 4) || !strncmp((char *)x, SZCRYPTSTROLD, 4) ||
+              !strncmp((char *)x, SZBLOWSTR1, 4) || !strncmp((char *)x, SZBLOWSTR2, 5))) {
+            strmcpy(dest, (char *)x, bufsize);
             return(0);
         }
 #ifdef HAVE_GMP
-        if (!strncmp(x, SZBLOWSTR1, 4) || !strncmp(x, SZBLOWSTR2, 5)) {
+        if (!strncmp((char *)x, SZBLOWSTR1, 4) || !strncmp((char *)x, SZBLOWSTR2, 5)) {
             return(FishDecrypt(dest, src, key, bufsize));
         }
 #endif
-        if (!strncmp(x, SZCRYPTSTROLD, 4)) oldk = 1;
+        if (!strncmp((char *)x, SZCRYPTSTROLD, 4)) oldk = 1;
         x += strlen(SZCRYPTSTR);
     }
     else oldk = 1;
     if (oldk && *key == SZOLDCRYPT) key++;
     BlowfishInit(key, strlen(key), oldk);
-    strmcpy(encrbuf, x, bufsize);
-    s = encrbuf + strlen(encrbuf);
-    for (i = 0; i < 12; i++) *s ++= '\0';
-    s = x;
-    d = dest;
-    while (s && *s) {
+
+    /* Copy ciphertext to encrbuf */
+    strmcpy(encrbuf, (char *)x, sizeof(encrbuf) - 13);
+    len = strlen(encrbuf);
+    /* Ciphertext must be in multiples of 12 characters */
+    len = (len / 12) * 12;
+    encrbuf[len] = '\0';
+    if (len < 12) {
+        *dest = '\0';
+        return 0;
+    }
+
+    s = (unsigned char *)encrbuf;
+    d = (unsigned char *)dest;
+    while (*s && ((d - (unsigned char *)dest) + 8 < bufsize)) {
         l = 0;
         r = 0;
         for (i = 0;i < 6; i++) r |= (Base64Decode(*s++)) << (i * 6);

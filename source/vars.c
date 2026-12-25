@@ -40,7 +40,6 @@
 #include "window.h"
 #include "lastlog.h"
 #include "log.h"
-#include "crypt.h"
 #include "history.h"
 #include "notify.h"
 #include "vars.h"
@@ -51,6 +50,9 @@
 #include "translat.h"
 #include "output.h"
 #include "server.h"
+/**** PATCHED by Flier: SASL (SASL_DEFAULT_TIMEOUT) ****/
+#include "sasl.h"
+/****************************************************************************/
 
 /**************************** PATCHED by Flier ******************************/
 #include "alias.h"
@@ -174,7 +176,6 @@ IrcVariable irc_variable[] =
 	{ "DCC_PORTS",		        STR_TYPE_VAR,	0, NULL, NULL, SetDCCPorts, 0, 0 },
 /****************************************************************************/
 	{ "DEBUG",			INT_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
-	{ "DECRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 /**************************** PATCHED by Flier ******************************/
         { "DEFAULT_PROTOCOL",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
@@ -188,7 +189,6 @@ IrcVariable irc_variable[] =
 	{ "ENCRYPT_PAD_MSGS",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 	{ "ENCRYPT_PAD_PUBLIC",		BOOL_TYPE_VAR,	DEFAULT_DISPLAY_ANSI, NULL, 0, 0, 0 },
 /****************************************************************************/
-	{ "ENCRYPT_PROGRAM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 	{ "EXEC_PROTECTION",		BOOL_TYPE_VAR,	DEFAULT_EXEC_PROTECTION, NULL, exec_warning, NULL, 0, VF_NODAEMON },
 	{ "FLOOD_AFTER",		INT_TYPE_VAR,	DEFAULT_FLOOD_AFTER, NULL, NULL, NULL, 0, 0 },
 	{ "FLOOD_RATE",			INT_TYPE_VAR,	DEFAULT_FLOOD_RATE, NULL, NULL, NULL, 0, 0 },
@@ -272,10 +272,16 @@ IrcVariable irc_variable[] =
 	{ "NOVICE",			BOOL_TYPE_VAR,	DEFAULT_NOVICE, NULL, NULL, NULL, 0, 0 },
 	{ "NO_ASK_NICKNAME",		BOOL_TYPE_VAR,	DEFAULT_NO_ASK_NICKNAME, NULL, NULL, NULL, 0, 0 },
 	{ "NO_CTCP_FLOOD",		BOOL_TYPE_VAR,	DEFAULT_NO_CTCP_FLOOD, NULL, NULL, NULL, 0, 0 },
-	{ "OLD_ENCRYPT_PROGRAM",	BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, VF_NODAEMON },
 	{ "RATE_LIMIT_JOIN",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 	{ "REALNAME",			STR_TYPE_VAR,	0, 0, NULL, set_realname, 0, VF_NODAEMON },
 	{ "SAME_WINDOW_ONLY",		BOOL_TYPE_VAR,	DEFAULT_SAME_WINDOW_ONLY, NULL, NULL, NULL, 0, 0 },
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+	{ "SASL_AUTHZID",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_MECHANISM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_PASSWORD",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_TIMEOUT",		INT_TYPE_VAR,	SASL_DEFAULT_TIMEOUT, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_USERNAME",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+/****************************************************************************/
 /**************************** PATCHED by Flier ******************************/
         { "SAVE_ENCRYPTION_KEYS",		BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
@@ -399,9 +405,7 @@ init_variables(void)
 	set_string_var(LOGFILE_VAR, DEFAULT_LOGFILE);
 	set_string_var(SHELL_VAR, DEFAULT_SHELL);
 	set_string_var(SHELL_FLAGS_VAR, DEFAULT_SHELL_FLAGS);
-	set_string_var(DECRYPT_PROGRAM_VAR, UP(DEFAULT_DECRYPT_PROGRAM));
 	set_string_var(DISPLAY_ENCODING_VAR, DEFAULT_DISPLAY_ENCODING);
-	set_string_var(ENCRYPT_PROGRAM_VAR, DEFAULT_ENCRYPT_PROGRAM);
 	set_string_var(CONTINUED_LINE_VAR, DEFAULT_CONTINUED_LINE);
 	set_string_var(INPUT_ENCODING_VAR, DEFAULT_INPUT_ENCODING);
 	set_string_var(INPUT_PROMPT_VAR, DEFAULT_INPUT_PROMPT);
@@ -416,6 +420,9 @@ init_variables(void)
 	set_string_var(NOTIFY_LEVEL_VAR, DEFAULT_NOTIFY_LEVEL);
 	set_string_var(RATE_LIMIT_JOIN_VAR, DEFAULT_RATE_LIMIT_JOIN);
 	set_string_var(REALNAME_VAR, realname);
+/**** PATCHED by Flier: default SASL mechanism is PLAIN (RFC 4616) ****/
+	set_string_var(SASL_MECHANISM_VAR, "PLAIN");
+/****************************************************************************/
 	set_string_var(STAMP_FORMAT, DEFAULT_STAMP_FORMAT);
 	set_string_var(STATUS_FORMAT_VAR, DEFAULT_STATUS_FORMAT);
 	set_string_var(STATUS_FORMAT1_VAR, DEFAULT_STATUS_FORMAT1);
@@ -739,6 +746,12 @@ set_var_value(int var_index, char *value)
 			}
 			else
 			{
+/**** PATCHED by Flier: never display the SASL password ****/
+				if (var->string && !strcmp(var->name, "SASL_PASSWORD"))
+					say("Current value of %s is <HIDDEN>",
+						var->name);
+				else
+/****************************************************************************/
 				if (var->string)
 					say("Current value of %s is %s",
 						var->name, var->string);
@@ -753,6 +766,11 @@ set_var_value(int var_index, char *value)
 /**************************** PATCHED by Flier ******************************/
 		if (var->str_func)
 			(var->str_func) (var->string);
+/****************************************************************************/
+/**** PATCHED by Flier: never display the SASL password ****/
+		if (var->string && !strcmp(var->name, "SASL_PASSWORD"))
+			say("Value of %s set to <HIDDEN>", var->name);
+		else
 /****************************************************************************/
 		say("Value of %s set to %s", var->name, var->string ?
 			var->string : "<EMPTY>");
@@ -873,8 +891,12 @@ save_variables(FILE *fp, int do_all)
 			continue;
 		if (do_all || !(var->int_flags & VIF_GLOBAL))
 		{
-			if (strcmp(var->name, "DISPLAY") == 0 || strcmp(var->name, "CLIENT_INFORMATION") == 0)
+/**** PATCHED by Flier: never persist the SASL secret to the rc file ****/
+			if (strcmp(var->name, "DISPLAY") == 0 ||
+			    strcmp(var->name, "CLIENT_INFORMATION") == 0 ||
+			    strcmp(var->name, "SASL_PASSWORD") == 0)
 				continue;
+/****************************************************************************/
 			fprintf(fp, "SET ");
 			switch (var->type)
 			{
@@ -1098,8 +1120,11 @@ void SetStampFormat(char *tsformat)
     LastTS = timenow;
     new_free(&TimeStampString);
 #ifdef HAVE_STRFTIME
+    tmpstr[0] = '\0';
     tm = localtime(&timenow);
-    strftime(tmpstr, sizeof(tmpstr) - 1, format ? format : empty_string, tm);
+    if (tm == NULL ||
+        strftime(tmpstr, sizeof(tmpstr), format ? format : empty_string, tm) == 0)
+        tmpstr[0] = '\0';
     TimeStampString = expand_alias(NULL, tmpstr, empty_string, &flag, NULL);
 #else  /* HAVE_STRFTIME */
     TimeStampString = expand_alias(NULL,
@@ -1127,23 +1152,30 @@ void SetSSLPriority(char *priority)
 #if defined(HAVE_SSL)
     const char *errpos;
     char tmpbuf[mybufsize / 4];
-    char tmpbuf2[mybufsize / 4];
     gnutls_session_t session;
 
     gnutls_init(&session, GNUTLS_CLIENT);
     if (gnutls_priority_set_direct(session, priority, &errpos) != GNUTLS_E_SUCCESS) {
-        strcpy(tmpbuf, "Invalid priority string");
-        if (errpos) {
-            sprintf(tmpbuf2, " at position %d", errpos - priority);
-            strcat(tmpbuf, tmpbuf2);
-        }
+        /* bounded formatting only - was an unbounded
+         * strcpy/sprintf/strcat dance through a second buffer. */
+        if (errpos)
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "Invalid priority string at position %d",
+                     (int) (errpos - priority));
+        else
+            snprintf(tmpbuf, sizeof(tmpbuf), "Invalid priority string");
         say("%s", tmpbuf);
         set_string_var(SSL_PRIORITY_STRING_VAR, NULL);
     }
     else set_string_var(SSL_PRIORITY_STRING_VAR, priority);
     gnutls_deinit(session);
+#elif defined(HAVE_OPENSSL)
+    /* was "compiled without GnuTLS support" on OpenSSL
+     * builds, which is misleading - the OpenSSL backend simply does
+     * not use GnuTLS priority strings. */
+    say("SSL_PRIORITY_STRING has no effect - this build uses the OpenSSL backend, which does not use GnuTLS priority strings");
 #else
-    say("SSL_PRIORITY_STRING has no effect - this version was compiled without GnuTLS support");
+    say("SSL_PRIORITY_STRING has no effect - this version was compiled without SSL support");
 #endif
 }
 
@@ -1153,11 +1185,15 @@ void SetSSLCAFile(char *filepath)
     FILE *fpx;
 
     if (filepath) {
-        if ((fpx = fopen(filepath, "ro"))) {
+        /* "r", not "ro" ("o" is not a valid POSIX mode
+         * character), and make the failure visible instead of silently
+         * clearing the variable. */
+        if ((fpx = fopen(filepath, "r"))) {
             fclose(fpx);
             set_string_var(SSL_CA_FILE_VAR, filepath);
             return;
         }
+        say("SSL_CA_FILE: cannot open %s: %s", filepath, strerror(errno));
     }
     set_string_var(SSL_CA_FILE_VAR, NULL);
 #else

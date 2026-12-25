@@ -79,7 +79,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -126,11 +125,11 @@ int  GrabURL _((char *, char *, size_t, char *, char *, char *, int));
 void MasterPassword _((char *, char *));
 void MasterPasswordOld _((char *, char *));
 int InitColor _((char **, char **, int, int));
-int BuildColorNew _((char *, char *, int));
+int BuildColorNew _((char *, char *, size_t, int));
 
 extern int  CheckChannel _((char *, char *));
 extern void AwaySave _((char *, int));
-extern void NextArg _((char *, char **, char *));
+extern void NextArg _((char *, char **, char *, size_t));
 extern void PrintError _((char *, char *, int));
 extern void DumpAliases _((int));
 extern void DumpOn _((void));
@@ -489,7 +488,11 @@ void FixColorAnsi(char *str)
         /*if (what && (*tmpstr=='m' || *tmpstr=='C')) {*/
         if (what && *tmpstr == 'm') {
             if (!numbers || val == 12) {
-                *tmpstr1 += 64;
+                /* PATCHED (static analysis): defensive guard;
+                 * tmpstr1 is always set alongside 'what', but keep the
+                 * analyzer-verified invariant explicit. */
+                if (tmpstr1)
+                    *tmpstr1 += 64;
                 tmpstr1 = tmpstr;
             }
             what = 0;
@@ -567,35 +570,29 @@ char *ColorName(int number)
 }
 
 /* Decodes colors and returns string for save */
-void GetColors(int number, char *buffer)
+void GetColors(int number, char *buffer, size_t size)
 {
     int i;
+    char *strs[6];
 
+    strs[0] = CmdsColors[number].color1_str;
+    strs[1] = CmdsColors[number].color2_str;
+    strs[2] = CmdsColors[number].color3_str;
+    strs[3] = CmdsColors[number].color4_str;
+    strs[4] = CmdsColors[number].color5_str;
+    strs[5] = CmdsColors[number].color6_str;
     *buffer = '\0';
-    if (CmdsColors[number].color1_str) strcat(buffer, CmdsColors[number].color1_str);
-    else strcat(buffer, "WHITE");
-    strcat(buffer,"  ");
-    if (CmdsColors[number].color2_str) strcat(buffer, CmdsColors[number].color2_str);
-    else strcat(buffer, "WHITE");
-    strcat(buffer,"  ");
-    if (CmdsColors[number].color3_str) strcat(buffer, CmdsColors[number].color3_str);
-    else strcat(buffer, "WHITE");
-    strcat(buffer,"  ");
-    if (CmdsColors[number].color4_str) strcat(buffer, CmdsColors[number].color4_str);
-    else strcat(buffer, "WHITE");
-    strcat(buffer,"  ");
-    if (CmdsColors[number].color5_str) strcat(buffer, CmdsColors[number].color5_str);
-    else strcat(buffer, "WHITE");
-    strcat(buffer,"  ");
-    if (CmdsColors[number].color6_str) strcat(buffer, CmdsColors[number].color6_str);
-    else strcat(buffer, "WHITE");
+    for (i = 0; i < 6; i++) {
+        if (i) strmcat(buffer, "  ", size - 1);
+        strmcat(buffer, strs[i] ? strs[i] : "WHITE", size - 1);
+    }
 }
 
 /* Saves color settings to ScrollZ.save */
 void SaveColors(FILE *usfile)
 {
     int  i;
-    char tmpbuf[mybufsize/4];
+    char tmpbuf[6 * (mybufsize / 4) + 16];
 
     fprintf(usfile,"#\n");
     fprintf(usfile,"# Colors settings\n");
@@ -609,7 +606,7 @@ void SaveColors(FILE *usfile)
     fprintf(usfile,"#           BLACKBG,REDBG,GREENBG,YELLOWBG,BLUEBG,PURPLEBG,CYANBG,WHITEBG\n");
     fprintf(usfile,"#\n");
     for (i=0;i<NUMCMDCOLORS;i++) {
-        GetColors(i,tmpbuf);
+        GetColors(i,tmpbuf,sizeof(tmpbuf));
         switch (i) {
             case COLWARNING:
                 fprintf(usfile,"COLOR  WARNING   %s\n",tmpbuf);
@@ -721,7 +718,7 @@ int ColorNumber(char *colname)
 }
 
 /* Parses color string and puts color codes in target string */
-int BuildColor(char *color, char *string, int lineno)
+int BuildColor(char *color, char *string, size_t size, int lineno)
 {
     int  colindex;
     char *tmpstr;
@@ -732,10 +729,16 @@ int BuildColor(char *color, char *string, int lineno)
     tmpstr = color;
     while (*tmpstr) {
         tmpstr1 = tmpbuf;
-        while (*tmpstr && *tmpstr != ',') *tmpstr1++ = *tmpstr++;
+        while (*tmpstr && *tmpstr != ',') {
+            if (tmpstr1 - tmpbuf < sizeof(tmpbuf) - 1) *tmpstr1++ = *tmpstr;
+            tmpstr++;
+        }
         *tmpstr1 = '\0';
-        if ((colindex = ColorNumber(tmpbuf)) != -1) strcat(string, Colors[colindex]);
-        else if (!BuildColorNew(tmpbuf, string, lineno)) return(0);
+        if ((colindex = ColorNumber(tmpbuf)) != -1) {
+            if (strlen(string) + strlen(Colors[colindex]) >= size) return(0);
+            strcat(string, Colors[colindex]);
+        }
+        else if (!BuildColorNew(tmpbuf, string, size, lineno)) return(0);
         if (*tmpstr == ',') tmpstr++;
     }
     return(1);
@@ -749,11 +752,11 @@ void SetColors(int number, char **string, int *error, int lineno)
     char tmpbuf2[mybufsize / 4];
 
     for (i = 1; i < 7; i++) {
-        NextArg(*string, string, tmpbuf1);
+        NextArg(*string, string, tmpbuf1, sizeof(tmpbuf1));
         if (tmpbuf1[0]) {
             upper(tmpbuf1);
             *tmpbuf2 = '\0';
-            if (BuildColor(tmpbuf1, tmpbuf2, lineno)) {
+            if (BuildColor(tmpbuf1, tmpbuf2, sizeof(tmpbuf2), lineno)) {
                 switch (i) {
                     case 1:
                         malloc_strcpy(&(CmdsColors[number].color1), tmpbuf2);
@@ -1272,8 +1275,8 @@ void PrintWhoIsUser(char *banner, char *word, char *nick, char *user, char *host
 #ifdef GENX
     if (!my_stricmp(word,"is")) word="address";
     else word="was";
-    put_it("%sÚÄÄÄÄÄÄÄÄÄÄÂÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄÄ",banner);
-    snprintf(tmpbuf2,sizeof(tmpbuf2), "%s³ %s%8s%s ³ %s%s%s%s!%s%s%s%s%s@%s%s%s%s",banner,
+    put_it("%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½",banner);
+    snprintf(tmpbuf2,sizeof(tmpbuf2), "%sï¿½ %s%8s%s ï¿½ %s%s%s%s!%s%s%s%s%s@%s%s%s%s",banner,
             CmdsColors[COLWHOIS].color5,word,Colors[COLOFF],
             CmdsColors[COLWHOIS].color1,colorize_nick(nick, winbuf, sizeof(winbuf)),Colors[COLOFF],
             CmdsColors[COLMISC].color1,Colors[COLOFF],
@@ -1281,10 +1284,10 @@ void PrintWhoIsUser(char *banner, char *word, char *nick, char *user, char *host
  	    CmdsColors[COLMISC].color1,Colors[COLOFF],
             CmdsColors[COLWHOIS].color2,host,Colors[COLOFF]);
     put_it("%s", tmpbuf2);
-    put_it("%s³ %sirc name%s ³ %s%s",banner,
+    put_it("%sï¿½ %sirc name%s ï¿½ %s%s",banner,
            CmdsColors[COLWHOIS].color5,Colors[COLOFF],name,Colors[COLOFF]);
     if (tmpfriend && tmpfriend->privs) {
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%s³   %sfriend%s ³ filt: %s%s%s",banner,
+        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sï¿½   %sfriend%s ï¿½ filt: %s%s%s",banner,
                CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                CmdsColors[COLWHOIS].color4,tmpfriend->userhost,Colors[COLOFF]);
         snprintf(tmpbuf2,sizeof(tmpbuf2),"  acs: %s",CmdsColors[COLWHOIS].color4);
@@ -1353,7 +1356,7 @@ void PrintWhoIsUser(char *banner, char *word, char *nick, char *user, char *host
 void PrintWhoIsChannels(char *banner, char *channels)
 {
     char tmpbuf1[2 * mybufsize];
-    char tmpbuf2[2 * mybufsize];
+    char tmpbuf2[6 * mybufsize]; /* StripAnsi mode 4 can expand 1 byte to 3 */
 #ifdef WANTANSI
 /**************************** PATCHED by Flier ******************************/
     char wicbuf[4 * mybufsize];
@@ -1426,7 +1429,7 @@ void PrintWhoIsChannels(char *banner, char *channels)
     strmcpy(tmpbuf2, wicbuf, sizeof(tmpbuf2));
 /****************************************************************************/
 #ifdef GENX
-    put_it("%s³ %schannels%s ³ %s%s%s", banner,
+    put_it("%sï¿½ %schannels%s ï¿½ %s%s%s", banner,
            CmdsColors[COLWHOIS].color5, Colors[COLOFF],
            CmdsColors[COLWHOIS].color3, tmpbuf2, Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -1460,10 +1463,10 @@ void PrintWhoIsServer(char *banner, char *server, char *line)
         snprintf(tmpbuf,sizeof(tmpbuf),"%c:%c%s%s%s",bold,bold,
                 CmdsColors[COLWHOIS].color4,uplink,Colors[COLOFF]);
     }
-    if (uplink) put_it("%s³   %sserver%s ³ %s%s%s UpLink%s",banner,
+    if (uplink) put_it("%sï¿½   %sserver%s ï¿½ %s%s%s UpLink%s",banner,
                        CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                        CmdsColors[COLWHOIS].color3,server,Colors[COLOFF],tmpbuf);
-    else put_it("%s³   %sserver%s ³ %s%s%s",banner,
+    else put_it("%sï¿½   %sserver%s ï¿½ %s%s%s",banner,
                 CmdsColors[COLWHOIS].color5,Colors[COLOFF],
                 CmdsColors[COLWHOIS].color3,server,Colors[COLOFF]);
 #elif defined(CELECOSM)
@@ -1635,7 +1638,7 @@ void PrintPublic(char *nick, char *col, char *channel, char *line, int print, in
             strmcat(tmpbuf1,CmdsColors[COLPUBLIC].color4,sizeof(tmpbuf1) - 1);
             /* Display AR in current screen window too
                if it's different from orig channel window  -Pier */
-            if (ARinWindow==3 || (ARinWindow && chan->window!=curr_scr_win)) {
+            if (ARinWindow==3 || (ARinWindow && chan && chan->window!=curr_scr_win)) {
                 oldwin=to_window;
                 if (ARinWindow==1) /* ON */
                     to_window=curr_scr_win;
@@ -1798,7 +1801,7 @@ void PrintLinks(char *server, char *uplink, char *distance)
             get_int_var(HIGH_ASCII_VAR)?"\342\224\202":"|",Colors[COLOFF]);
 #else
     snprintf(tmpbuf1,sizeof(tmpbuf1),"%s%c%s",CmdsColors[COLLINKS].color5,
-            get_int_var(HIGH_ASCII_VAR)?'³':'|',Colors[COLOFF]);
+            get_int_var(HIGH_ASCII_VAR)?'ï¿½':'|',Colors[COLOFF]);
 #endif /* HAVE_ICONV_H */
     LinksNumber++;
     snprintf(tmpbuf2,sizeof(tmpbuf2),"%s%s%3d%s %s %s%s%26s%s%s",
@@ -2055,9 +2058,13 @@ void HandleStatsK(char *kline, char *rest)
     char *format="%s@%s";
     char *comment=NULL;
     char *username=NULL;
-    char tmpbuf1[mybufsize/4];
-    char tmpbuf2[mybufsize/4];
-    char tmpbuf3[mybufsize/4];
+    /* PATCHED (static analysis): username/comment may alias
+     * these buffers while leaving them untouched (unparseable K-line),
+     * and they are printed below -- zero them to avoid printing stack
+     * garbage. */
+    char tmpbuf1[mybufsize/4] = "";
+    char tmpbuf2[mybufsize/4] = "";
+    char tmpbuf3[mybufsize/4] = "";
     struct nicks *tmp;
     struct nicks *args=NULL;
     struct nicks *tmpnew;
@@ -2402,7 +2409,7 @@ void PrintChatMsg(DCC_list *client, char *line, int bytes, int iscrypted)
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) thing="ð";
+    if (get_int_var(HIGH_ASCII_VAR)) thing="ï¿½";
 #endif
     else thing="=";
     snprintf(thingleft,sizeof(thingleft),"%s%s",iscrypted?"*":"",thing);
@@ -2452,7 +2459,7 @@ void PrintMyChatMsg(char *nick, char *line, int iscrypted)
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) thing="\342\211\241";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) thing="ð";
+    if (get_int_var(HIGH_ASCII_VAR)) thing="ï¿½";
 #endif /* HAVE_ICONV_H */
     else thing="=";
     snprintf(thingleft,sizeof(thingleft),"%s%s",iscrypted?"*":"",thing);
@@ -2504,7 +2511,10 @@ void CreateBan(char *nick, char *userhost, char *banstr)
     char *tmpstr;
     char *tmpstr2;
     char tmpbuf[mybufsize / 4 + 1];
-    char tmpbuf2[mybufsize / 4 + 1];
+    /* PATCHED (static analysis): default- initialise tmpbuf2 --
+     * an unrecognised /defban value falls through every branch below and
+     * strcpy(banstr, tmpbuf2) would copy stack garbage. */
+    char tmpbuf2[mybufsize / 4 + 1] = "*!*@*";
 
     if (!userhost) snprintf(tmpbuf2, sizeof(tmpbuf2), "*%s*!*@*", nick);
     else if (defban=='N') snprintf(tmpbuf2, sizeof(tmpbuf2), "%s!%s", nick, userhost);
@@ -2870,7 +2880,7 @@ void SetColor(char *command, char *args, char *subargs)
     int  colsetting=0;
     char *tmpstr;
     char tmpbuf1[mybufsize/4];
-    char tmpbuf2[mybufsize/4];
+    char tmpbuf2[6*(mybufsize/4)+16];
     char tmpbuf3[mybufsize/32];
 
     if (args && *args) {
@@ -2911,7 +2921,7 @@ void SetColor(char *command, char *args, char *subargs)
         else {
             if (args && *args) SetColors(colsetting,&args,&error,0);
             snprintf(tmpbuf1,sizeof(tmpbuf1),"Color for %s",tmpstr);
-            GetColors(colsetting,tmpbuf2);
+            GetColors(colsetting,tmpbuf2,sizeof(tmpbuf2));
             snprintf(tmpbuf3,sizeof(tmpbuf3),"  [%d]",colsetting+1);
             PrintSetting(tmpbuf1,tmpbuf2,tmpbuf3,empty_string);
             if (colsetting==COLSBAR1 || colsetting==COLSBAR2) build_status((char *) 0);
@@ -3146,13 +3156,13 @@ void PrintLinksHead(void) {
                 CmdsColors[COLLINKS].color2,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF]);
 #else
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sÚ%sú%sNo%sú%s¿ ÚÄÄÄÄÄÄÄÄÄ%sú%sServer%sú%sÄÄÄÄÄÄÄÄÄ¿%s",
+        snprintf(tmpbuf1,sizeof(tmpbuf1),"%sï¿½%sï¿½%sNo%sï¿½%sï¿½ ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½%sï¿½%sServer%sï¿½%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿%s",
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color1,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color1,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF]);
-        snprintf(tmpbuf2,sizeof(tmpbuf2),"%sÚ%sú%sDs%sú%s¿   ÚÄÄÄÄÄÄÄÄ%sú%sUplink%sú%sÄÄÄÄÄÄÄÄÄ¿%s",
+        snprintf(tmpbuf2,sizeof(tmpbuf2),"%sï¿½%sï¿½%sDs%sï¿½%sï¿½   ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½%sï¿½%sUplink%sï¿½%sï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½ï¿½Ä¿%s",
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
                 CmdsColors[COLLINKS].color3,Colors[COLOFF],
                 CmdsColors[COLLINKS].color5,Colors[COLOFF],
@@ -3221,6 +3231,11 @@ void URLSave2(char *stuff, char *line)
     long urlnum;
     char *endptr;
     struct urlstr *tmpurl;
+
+    /* PATCHED (static analysis): validate `line` before strtol()
+     * dereferenced it (the check below ran only after the call). */
+    if (!line || !*line)
+        return;
 
     urlnum = strtol(line, &endptr, 10);
     if (line && *line && (endptr != NULL)) {
@@ -3360,7 +3375,10 @@ int GrabURL(char *line, char *buffer, size_t bufsize, char *filepath, char *sour
     strmcpy(tmpbuf1, line, sizeof(tmpbuf1));
     *tmpstr2 = '\0';
     while (*tmpstr1) {
-        while (isspace(*tmpstr1)) *tmpstr2 ++= *tmpstr1++;
+        while (isspace(*tmpstr1)) {
+            if ((size_t) (tmpstr2 - buffer) < bufsize - 1) *tmpstr2 ++= *tmpstr1;
+            tmpstr1++;
+        }
         *tmpstr2 = '\0';
         if (*tmpstr1) {
             for (tmpstr3 = tmpstr1; *tmpstr3 && !isspace(*tmpstr3); tmpstr3++);
@@ -3397,8 +3415,8 @@ int GrabURL(char *line, char *buffer, size_t bufsize, char *filepath, char *sour
                 snprintf(tmpbuf2, sizeof(tmpbuf2), "%c%s%c",
                          bold, tmpstr1, bold);
 #endif
-                strmcat(tmpstr2, tmpbuf2, bufsize - 1);
-                tmpstr2 += strlen(tmpbuf2);
+                strmcat(tmpstr2, tmpbuf2, bufsize - 1 - (size_t) (tmpstr2 - buffer));
+                tmpstr2 += strlen(tmpstr2);
                 /* Add URL to list */
                 if (saveit) {
                     tmpurl = urllist;
@@ -3434,8 +3452,8 @@ int GrabURL(char *line, char *buffer, size_t bufsize, char *filepath, char *sour
                 }
             }
             else {
-                strcat(tmpstr2, tmpstr1);
-                tmpstr2 += strlen(tmpstr1);
+                strmcat(tmpstr2, tmpstr1, bufsize - 1 - (size_t) (tmpstr2 - buffer));
+                tmpstr2 += strlen(tmpstr2);
             }
             tmpstr1 = tmpstr3;
             if (store) *tmpstr1 = store;
@@ -3944,7 +3962,7 @@ void InitKeysColors(void) {
     InitColor(&CmdsColors[COLNICK].color5_str, &CmdsColors[COLNICK].color5, COLPURPLE, 1);
 
     /* /ME */
-    /* * or ì */
+    /* * or ï¿½ */
     InitColor(&CmdsColors[COLME].color1_str, &CmdsColors[COLME].color1, COLBOLD, 0);
     InitColor(&CmdsColors[COLME].color1_str, &CmdsColors[COLME].color1, COLWHITE, 1);
     /* Your nick */
@@ -4189,16 +4207,20 @@ void HandleEndOfKill(void) {
 
 #ifdef WANTANSI
 /* Returns terminal sequence to set given color */
-int BuildColorNew(char *color, char *dest, int lineno)
+int BuildColorNew(char *color, char *dest, size_t size, int lineno)
 {
     int  colnum;
     char *tmpstr = color;
     char *tmpstr1;
+    char *seq;
     char tmpbuf[mybufsize / 4];
 
     while (*tmpstr) {
         tmpstr1 = tmpbuf;
-        while (*tmpstr && *tmpstr != ',') *tmpstr1++ = *tmpstr++;
+        while (*tmpstr && *tmpstr != ',') {
+            if (tmpstr1 - tmpbuf < sizeof(tmpbuf) - 1) *tmpstr1++ = *tmpstr;
+            tmpstr++;
+        }
         *tmpstr1 = '\0';
 
         if ((!strncmp(tmpbuf, "FG", 2) || !strncmp(tmpbuf, "BG", 2)) &&
@@ -4219,7 +4241,9 @@ int BuildColorNew(char *color, char *dest, int lineno)
             if (*tmpbuf=='F') tcap = SETAF;
             else tcap = SETAB;
 
-            strcat(dest, tparm(tcap, colnum));
+            seq = tparm(tcap, colnum);
+            if (!seq || strlen(dest) + strlen(seq) >= size) return(0);
+            strcat(dest, seq);
         }
         else return(0);
 

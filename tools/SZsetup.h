@@ -83,7 +83,7 @@ struct setstr {
     void (*func)();
 };
 
-int  set_color();
+int  set_color(char *, char *, size_t);
 void  set_term();
 void  reset_term();
 void read_file();

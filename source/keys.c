@@ -482,7 +482,12 @@ parsekeycmd(char *command, char *args, char *subargs)
 			say("No such function %s", arg);
 			return;
 		case 1:
- 			key_names[i].func(0, args);
+			if (key_names[i].func == NULL)
+			{
+				say("Function %s cannot be invoked", arg);
+				return;
+			}
+				key_names[i].func(0, args);
 			break;
 		default:
 			say("Ambigious function %s", arg);
@@ -763,8 +768,9 @@ typecmd(char *command, char *args, char *subargs)
 		}
 		else if (*args == '\\')
 		{
-			key = *++args;
-			args++;
+			if (*++args == '\0')
+				break;
+			key = *args++;
 		}
 		else
 			key = *(args++);

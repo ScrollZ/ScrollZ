@@ -56,19 +56,21 @@ typedef	struct CmdListT
 
 typedef	struct	QueueT
 {
-        struct QueueT   *next;
-        struct CmdListT *first;
-        char     *name;
+	struct QueueT   *next;
+	struct CmdListT *first;
+	char     *name;
+	int      busy;
 } Queue;
 
 static	Queue	*lookup_queue _((Queue *, char *));
+static	Queue	*find_queue _((Queue *, char *, int));
 static	CmdList	*walk_commands _((Queue *));
 static	Queue	*make_new_queue _((Queue *, char *));
 static	int	add_commands_to_queue _((Queue *, char *what, char *));
 static	int	delete_commands_from_queue _((Queue *, int));
 static	Queue	*remove_a_queue _((Queue *));
 static	void	flush_queue _((Queue *));
-static	Queue	*do_queue _((Queue *, int));
+static	void	do_queue _((Queue *));
 static	void	display_all_queues _((Queue *));
 static	void	print_queue _((Queue *));
 static	int	num_entries _((Queue *));
@@ -140,37 +142,39 @@ queuecmd(char *cmd, char *args, char *subargs)
 	if (name == (char *) 0)
 		return;
 
-	/* Find the queue based upon the previous queue */
-	tmp = lookup_queue(Queuelist, name);
-
-	/* if the next queue is empty, then we need to see if 
-	   we should make it or output an error */
-	if ((tmp->next) == (Queue *) 0)
+	/* Find the queue based upon the previous queue; if it does not
+	   exist, make it if we have commands or output an error.
+	   The queue is looked up again after every step that can remove it */
+	tmp = find_queue(Queuelist, name, commands);
+	if (tmp == (Queue *) 0)
 	{
-		if (commands)
-			tmp->next = make_new_queue((Queue *) 0, name);
-		else
-		{
-			yell ("QUEUE: (%s) no such queue",name);
-			return;
-		}
+		yell ("QUEUE: (%s) no such queue",name);
+		return;
 	}
 	if (remove_by_number == 1)
 	{
 		if (delete_commands_from_queue(tmp->next,number))
 			tmp->next = remove_a_queue(tmp->next);
+		tmp = find_queue(Queuelist, name, 0);
 	}
-	if (list == 1)
+	if (list == 1 && tmp)
 	{
 		print_queue(tmp->next);
 	}
-	if (runit == 1)
+	if (runit == 1 && tmp)
 	{
-		tmp->next = do_queue(tmp->next, noflush);
+		do_queue(tmp->next);
+		tmp = find_queue(Queuelist, name, 0);
+		if (!noflush && tmp)
+		{
+			tmp->next = remove_a_queue(tmp->next);
+			tmp = find_queue(Queuelist, name, 0);
+		}
 	}
-	if (flush == 1)
+	if (flush == 1 && tmp)
 	{
 		tmp->next = remove_a_queue(tmp->next);
+		tmp = find_queue(Queuelist, name, 0);
 	}
 	if (startcmds)
 	{
@@ -181,9 +185,26 @@ queuecmd(char *cmd, char *args, char *subargs)
 			yell ("QUEUE: missing closing brace");
 			return;
 		}
+		tmp = find_queue(Queuelist, name, 1);
 		booya = add_commands_to_queue (tmp->next, cmds, subargs);
 		say ("QUEUED: %s now has %d entries",name, booya);
 	}
+}
+
+/* returns the queue BEFORE the named queue, creating the queue if
+   create is set; returns NULL if it does not exist and was not created */
+static	Queue	*
+find_queue(Queue *queue, char *name, int create)
+{
+	Queue	*tmp = lookup_queue(queue, name);
+
+	if (tmp->next == (Queue *) 0)
+	{
+		if (!create)
+			return (Queue *) 0;
+		tmp->next = make_new_queue((Queue *) 0, name);
+	}
+	return tmp;
 }
 
 /*
@@ -243,6 +264,8 @@ make_new_queue(Queue *afterqueue, char *name)
 	tmp->next = afterqueue;
 	tmp->first = (CmdList *) 0;
 	tmp->name = (char *) 0;
+	tmp->busy = 0;
+
 	malloc_strcpy(&tmp->name, name);
 	upper(tmp->name);
 	return tmp;
@@ -285,19 +308,23 @@ delete_commands_from_queue(Queue *queue, int which)
 	CmdList *blah;
 	int x;
 
+	if (queue->busy || which < 1 || ctmp == (CmdList *) 0)
+		return 0;
 	if (which == 1)
 		queue->first = ctmp->next;
 	else
 	{
 		for (x=1;x<which-1;x++)
 		{
-			if (ctmp->next) 
+			if (ctmp->next)
 				ctmp = ctmp->next;
-			else 
+			else
 				return 0;
 		}
 		blah = ctmp->next;
-		ctmp->next = ctmp->next->next;
+		if (blah == (CmdList *) 0)
+			return 0;
+		ctmp->next = blah->next;
 		ctmp = blah;
 	}
 	new_free(&ctmp->what);
@@ -315,6 +342,8 @@ remove_a_queue(Queue *queue)
 {
 	Queue *tmp;
 
+	if (queue->busy)
+		return queue;
 	tmp = queue->next;
 	flush_queue(queue);
 	new_free(&queue);
@@ -342,27 +371,41 @@ flush_queue(Queue *queue)
 }
 
 /*------------------------------------------------------------------------*/
-/* run the queue, and if noflush, then return the queue, else return the
-   next queue */
-static	Queue	*
-do_queue(Queue *queue, int noflush)
+/* run the queue. The commands are copied first and the queue is marked busy
+   while they run, so commands that modify the queue cannot free what we are
+   using. The caller must look the queue up again afterwards. */
+static	void
+do_queue(Queue *queue)
 {
 	CmdList	*tmp;
-	
-	tmp = queue->first;
-	
-	do
-	{
-		if (tmp->what != (char *) 0)
-			parse_line((char *) 0, tmp->what, empty_string, 0, 0, 0);
-		tmp = tmp->next;
-	}
-	while (tmp != (CmdList *) 0);
+	char	**cmds;
+	int	n = num_entries(queue),
+		i = 0;
 
-	if (!noflush) 
-		return remove_a_queue(queue);
-	else
-		return queue;
+	if (queue->busy || n == 0)
+		return;
+
+	cmds = (char **) new_malloc(n * sizeof(char *));
+	for (tmp = queue->first; tmp && i < n; tmp = tmp->next)
+	{
+		cmds[i] = (char *) 0;
+		if (tmp->what != (char *) 0)
+			malloc_strcpy(&cmds[i], tmp->what);
+		i++;
+	}
+	n = i;
+
+	queue->busy = 1;
+	for (i = 0; i < n; i++)
+	{
+		if (cmds[i] != (char *) 0)
+			parse_line((char *) 0, cmds[i], empty_string, 0, 0, 0);
+	}
+	queue->busy = 0;
+
+	for (i = 0; i < n; i++)
+		new_free(&cmds[i]);
+	new_free(&cmds);
 }
 
 /* ---------------------------------------------------------------------- */

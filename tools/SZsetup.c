@@ -200,7 +200,7 @@ int is_number(register char *str)
         return(0);
 }
 
-int build_color_new(char *color, char *dest)
+int build_color_new(char *color, char *dest, size_t destsize)
 {
     int  colnum;
     char *tmpstr = color;
@@ -220,6 +220,7 @@ int build_color_new(char *color, char *dest)
         if ((!strncmp(tmpbuf,"FG",2) || !strncmp(tmpbuf,"BG",2)) &&
              is_number(tmpbuf+2)) {
             char *tcap;
+            char *seq;
 
             if (!*SETAF || !*SETAB) {
                 fprintf(stderr,"Warning: terminal lacks support for 'AF' or 'AB' capability (try infocmp -1), can't use this color\n");
@@ -237,7 +238,12 @@ int build_color_new(char *color, char *dest)
             if (*tmpbuf=='F') tcap=SETAF;
             else tcap=SETAB;
 
-            strcat(dest,tparm(tcap,colnum));
+            seq=tparm(tcap,colnum);
+            if (!seq || strlen(dest)+strlen(seq)>=destsize) {
+                *nextcol=c;
+                return(0);
+            }
+            strcat(dest,seq);
         }
         else {
             *nextcol=c;
@@ -250,17 +256,18 @@ int build_color_new(char *color, char *dest)
     return(1);
 }
 
-int set_color(char *color, char *string)
+int set_color(char *color, char *string, size_t stringsize)
 {
     char *tmpstr;
     char *tmpstr1;
     char tmpbuf[mybufsize];
+    char *seq;
 
     strcpy(string,"");
     tmpstr=color;
     while (*tmpstr && isspace(*tmpstr)) tmpstr++;
 
-    if (build_color_new(tmpstr,string))
+    if (build_color_new(tmpstr,string,stringsize))
         return(1);
 
     while (*tmpstr && !isspace(*tmpstr)) {
@@ -271,28 +278,30 @@ int set_color(char *color, char *string)
             tmpstr++;
         }
         *tmpstr1='\0';
-        if (!strcasecmp(tmpbuf,"BOLD")) strcat(string,Colors[COLBOLD]);
-        else if (!strcasecmp(tmpbuf,"UNDERLINE")) strcat(string,Colors[COLUNDERLINE]);
-        else if (!strcasecmp(tmpbuf,"FLASH")) strcat(string,Colors[COLFLASH]);
-        else if (!strcasecmp(tmpbuf,"REVERSE")) strcat(string,Colors[COLREV]);
-        else if (!strcasecmp(tmpbuf,"BLACK")) strcat(string,Colors[COLBLACK]);
-        else if (!strcasecmp(tmpbuf,"RED")) strcat(string,Colors[COLRED]);
-        else if (!strcasecmp(tmpbuf,"GREEN")) strcat(string,Colors[COLGREEN]);
-        else if (!strcasecmp(tmpbuf,"YELLOW")) strcat(string,Colors[COLYELLOW]);
-        else if (!strcasecmp(tmpbuf,"BLUE")) strcat(string,Colors[COLBLUE]);
-        else if (!strcasecmp(tmpbuf,"PURPLE")) strcat(string,Colors[COLPURPLE]);
-        else if (!strcasecmp(tmpbuf,"CYAN")) strcat(string,Colors[COLCYAN]);
-        else if (!strcasecmp(tmpbuf,"WHITE")) strcat(string,Colors[COLWHITE]);
-        else if (!strcasecmp(tmpbuf,"BLACKBG")) strcat(string,Colors[COLBLACKBG]);
-        else if (!strcasecmp(tmpbuf,"REDBG")) strcat(string,Colors[COLREDBG]);
-        else if (!strcasecmp(tmpbuf,"GREENBG")) strcat(string,Colors[COLGREENBG]);
-        else if (!strcasecmp(tmpbuf,"YELLOWBG")) strcat(string,Colors[COLYELLOWBG]);
-        else if (!strcasecmp(tmpbuf,"BLUEBG")) strcat(string,Colors[COLBLUEBG]);
-        else if (!strcasecmp(tmpbuf,"PURPLEBG")) strcat(string,Colors[COLPURPLEBG]);
-        else if (!strcasecmp(tmpbuf,"CYANBG")) strcat(string,Colors[COLCYANBG]);
-        else if (!strcasecmp(tmpbuf,"WHITEBG")) strcat(string,Colors[COLWHITEBG]);
+        if (!strcasecmp(tmpbuf,"BOLD")) seq=Colors[COLBOLD];
+        else if (!strcasecmp(tmpbuf,"UNDERLINE")) seq=Colors[COLUNDERLINE];
+        else if (!strcasecmp(tmpbuf,"FLASH")) seq=Colors[COLFLASH];
+        else if (!strcasecmp(tmpbuf,"REVERSE")) seq=Colors[COLREV];
+        else if (!strcasecmp(tmpbuf,"BLACK")) seq=Colors[COLBLACK];
+        else if (!strcasecmp(tmpbuf,"RED")) seq=Colors[COLRED];
+        else if (!strcasecmp(tmpbuf,"GREEN")) seq=Colors[COLGREEN];
+        else if (!strcasecmp(tmpbuf,"YELLOW")) seq=Colors[COLYELLOW];
+        else if (!strcasecmp(tmpbuf,"BLUE")) seq=Colors[COLBLUE];
+        else if (!strcasecmp(tmpbuf,"PURPLE")) seq=Colors[COLPURPLE];
+        else if (!strcasecmp(tmpbuf,"CYAN")) seq=Colors[COLCYAN];
+        else if (!strcasecmp(tmpbuf,"WHITE")) seq=Colors[COLWHITE];
+        else if (!strcasecmp(tmpbuf,"BLACKBG")) seq=Colors[COLBLACKBG];
+        else if (!strcasecmp(tmpbuf,"REDBG")) seq=Colors[COLREDBG];
+        else if (!strcasecmp(tmpbuf,"GREENBG")) seq=Colors[COLGREENBG];
+        else if (!strcasecmp(tmpbuf,"YELLOWBG")) seq=Colors[COLYELLOWBG];
+        else if (!strcasecmp(tmpbuf,"BLUEBG")) seq=Colors[COLBLUEBG];
+        else if (!strcasecmp(tmpbuf,"PURPLEBG")) seq=Colors[COLPURPLEBG];
+        else if (!strcasecmp(tmpbuf,"CYANBG")) seq=Colors[COLCYANBG];
+        else if (!strcasecmp(tmpbuf,"WHITEBG")) seq=Colors[COLWHITEBG];
         else
             return(0);
+        if (strlen(string)+strlen(seq)>=stringsize) return(0);
+        strcat(string,seq);
         if (*tmpstr==',') tmpstr++;
     }
     return(1);
@@ -319,11 +328,11 @@ void set_colstr(int setnum, int colnum, char *colstr)
         case 6:dest=CmdsColors[setnum].color6;
                break;
     }
-    strcpy(tmpbuf,colstr);
+    snprintf(tmpbuf,sizeof(tmpbuf),"%s",colstr);
     c=tmpbuf;
     while (*c && !isspace(*c)) c++;
     *c='\0';
-    strcpy(dest,tmpbuf);
+    snprintf(dest,sizeof(CmdsColors[0].color1),"%s",tmpbuf);
 }
 
 /* return terminal sequence for color string */
@@ -331,7 +340,7 @@ char *term_seq(char *color)
 {
     static char buf[256];
 
-    if (!set_color(color,buf)) *buf='\0';
+    if (!set_color(color,buf,sizeof(buf))) *buf='\0';
     return(buf);
 }
 
@@ -705,7 +714,8 @@ void edit_color(void)
  
     printf("\033[?25l\n");   /* disable cursor */
 
-    if (!build_color_new(tmpbuf1,tmpbuf2)) {
+    tmpbuf2[0]='\0';
+    if (!build_color_new(tmpbuf1,tmpbuf2,sizeof(tmpbuf2))) {
         move(YSCRCOLORS+11,XSCRCOLORS);
         attrset(COLREDBG);
         attradd(COLWHITE);
@@ -1243,7 +1253,7 @@ void init_sz_colors(void) {
     strcpy(CmdsColors[COLNICK].color5,"BOLD,PURPLE");
 
     /* /ME */
-    /* * or ì */
+    /* * or ï¿½ */
     strcpy(CmdsColors[COLME].color1,"BOLD,WHITE");
     /* Your nick */
     strcpy(CmdsColors[COLME].color2,"BOLD,CYAN");

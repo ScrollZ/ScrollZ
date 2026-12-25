@@ -123,8 +123,7 @@ check_flooding(char *nick, char *target, int type, char *line)
 	{
 		pos = (pos + 1) % users;
 		tmp = &(flood[pos]);
- 		tmp->nick = 0;
- 		malloc_strcpy(&tmp->nick, nick);
+			malloc_strcpy(&tmp->nick, nick);
 		tmp->type = type;
 		tmp->cnt = 1;
 		tmp->start = flood_time;

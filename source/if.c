@@ -288,6 +288,7 @@ fe(char *command, char *args, char *subargs)
 		*todo = (char *) 0;
 	int	ind, x, y, blah, args_flag;
 	int	old_display;
+	int	passes = 0;
 
         for (x = 0; x < 254; var[x++] = (char *) 0)
 		;
@@ -301,11 +302,21 @@ fe(char *command, char *args, char *subargs)
 
 	sa = subargs ? subargs : " ";
 	malloc_strcpy(&templist, list);
-	do 
+	do
 	{
 		malloc_strcpy(&oldlist, templist);
 		new_free(&templist);
 		templist = expand_alias((char *) 0,oldlist,sa,&args_flag, (char **) 0);
+		if (!templist)
+		{
+			new_free(&oldlist);
+			return;
+		}
+		if (++passes >= 64 || strlen(templist) > 65536)
+		{
+			yell("FE: List expansion limit exceeded");
+			break;
+		}
 	} while (strcmp(templist, oldlist));
 
 	new_free(&oldlist);
@@ -335,6 +346,12 @@ fe(char *command, char *args, char *subargs)
 		}
 	}
 	ind = ind ? ind - 1: 0;
+	if (ind == 0)
+	{
+		yell ("FE: Missing variable");
+		new_free(&templist);
+		return;
+	}
 
 	if (!(todo = next_expr(&args, '{')))		/* } { */
 	{
@@ -596,6 +613,10 @@ void repeatcmd(char *command, char *args, char *subargs)
     int value;
     char *num_expr = NULL;
 
+    if (!args) {
+        say("REPEAT: missing args");
+        return;
+    }
     while (isspace(*args)) args++;
     if (*args == '(') {
         int argsused;
@@ -604,19 +625,27 @@ void repeatcmd(char *command, char *args, char *subargs)
         char *sa = subargs ? subargs : empty_string;
 
         num_expr = next_expr(&args, '(');
+        if (!num_expr) {
+            say("REPEAT: missing closing parenthesis");
+            return;
+        }
         malloc_strcpy(&dumb_copy, num_expr);
         tmp_val = parse_inline(dumb_copy, sa, &argsused);
-        value = atoi(tmp_val);
+        value = tmp_val ? atoi(tmp_val) : 0;
         new_free(&tmp_val);
         new_free(&dumb_copy);
     }
-    else if (args && *args) {
+    else if (*args) {
         int af;
         char *tmp_val;
 
         num_expr = new_next_arg(args, &args);
-        tmp_val = expand_alias(NULL, num_expr, subargs, &af, NULL);
-        value = atoi(tmp_val);
+        if (!num_expr) {
+            say("REPEAT: missing args");
+            return;
+        }
+        tmp_val = expand_alias(NULL, num_expr, subargs ? subargs : empty_string, &af, NULL);
+        value = tmp_val ? atoi(tmp_val) : 0;
         new_free(&tmp_val);
     }
     else {
@@ -624,7 +653,12 @@ void repeatcmd(char *command, char *args, char *subargs)
         return;
     }
     if (value <= 0) return;
-    while (value--) parse_line(NULL, args, subargs, 0, 0, 0);
+    if (!args || !*args) {
+        say("REPEAT: missing command");
+        return;
+    }
+    if (value > 100000) value = 100000;
+    while (value--) parse_line(NULL, args, subargs ? subargs : empty_string, 0, 0, 0);
 }
 #endif /* LITE */
 /****************************************************************************/

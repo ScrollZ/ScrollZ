@@ -20,8 +20,6 @@
 #include <stdio.h>
 #include "irc.h"
 
-#ifdef HAVE_GMP
-
 typedef struct {
     uint32_t state[8], length, curlen;
     unsigned char buf[64];
@@ -197,4 +195,3 @@ int sha_file(unsigned char *filename, unsigned char *hash)
     fclose(in);
     return 1;
 }
-#endif /* HAVE_GMP */

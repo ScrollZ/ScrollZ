@@ -303,9 +303,10 @@ ignore_nickname(char *nick, int type, int flag, char *timedignore)
 /*static	int*/
 static void
 /****************************************************************************/
-remove_ignore(char *nick)
+remove_ignore(char *orignick)
 {
 	Ignore	*tmp;
+	char	*nick = NULL;
 /**************************** PATCHED by Flier ******************************/
         int i;
         int notfound=1;
@@ -321,6 +322,8 @@ remove_ignore(char *nick)
 		return (0);
 	}
 	return (1);*/
+        /* work on a copy: orignick may be the nick of a node freed below */
+        malloc_strcpy(&nick, orignick);
         for (i = 1, tmp = ignored_nicks; tmp; i++) {
             if ((*nick == '#' && matchmcommand(nick, i)) || wild_match(nick, tmp->nick)) {
                 remove = tmp;
@@ -338,6 +341,7 @@ remove_ignore(char *nick)
             }
         }
         if (notfound) say("No match found for %s in ignore list", nick);
+        new_free(&nick);
 /****************************************************************************/
 }
 

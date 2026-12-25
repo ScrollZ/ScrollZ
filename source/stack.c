@@ -185,7 +185,7 @@ do_stack_on(int type, char *args)
 			say("No %s on the stack", args);
 			return;
 		}
-		if ((which < 0 && nhook) || hook_functions[which].list)
+		if (which < 0 ? nhook != NULL : hook_functions[which].list != NULL)
 			remove_hook(which, NULL, 0, 0, 1);	/* free hooks */
 		if (which < 0)
 		{
@@ -366,7 +366,7 @@ stackcmd(char *command, char *args, char *subargs)
 			do_stack_set(type, args);
 		else
 		{
-			say("%s is not a valid STACK type");
+			say("%s is not a valid STACK type", arg);
 			new_free(&cmd);
 			return;
 		}

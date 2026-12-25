@@ -692,6 +692,7 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 #ifdef INET6
 		if (bind_local_addr(NULL, "0", s, res->ai_family) < 0) {
                     freeaddrinfo(res0);
+                    new_close(s);
                     return -2;
                 }
 		freeaddrinfo(res0);
@@ -761,6 +762,9 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 			if (retcode != -10)
 			{
 				freeaddrinfo(res0);
+				/* PATCHED (static analysis): close the socket
+				 * we allocated before bailing out (fd leak). */
+				new_close(s);
 				return -3;
 			}
 		}
@@ -771,7 +775,12 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 		localaddr.sin_family = AF_INET;
 		localaddr.sin_addr = MyHostAddr;
 		if (bind(s, (struct sockaddr *)&localaddr, sizeof localaddr) == -1)
+		{
+			/* PATCHED (static analysis): close the socket we
+			 * allocated before bailing out (fd leak). */
+			new_close(s);
 			return -3;
+		}
 #endif
 	}
 #ifdef NON_BLOCKING_CONNECTS
@@ -797,15 +806,17 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 	{
 		if (!(errno == EINPROGRESS && nonblocking))
 		{
-#ifdef INET6
-			continue;
-#endif
 #ifdef ESIX
 			t_close(s);
 			unmark_socket(s);
 #endif /* ESIX */
 			new_close(s);
+#ifdef INET6
+			s = -1;
+			continue;
+#else
 			return -4;
+#endif
 		}
 #ifdef INET6
 		err = 0;
@@ -815,11 +826,13 @@ connect_by_number(int service, char *host, int nonblocking, int dccget)
 #ifdef INET6
 	} /* for () */
 	if (err < 0) {
+		if (s >= 0) {
 #ifdef ESIX
-		t_close(s);
-		unmark_socket(s);
+			t_close(s);
+			unmark_socket(s);
 #endif /* ESIX */
-		new_close(s);
+			new_close(s);
+		}
 		return -4;
 	}
 #endif
@@ -1379,26 +1392,33 @@ path_search(char *name, char *path)
 char	*
 double_quote(char *str, char *stuff)
 {
- 	char	lbuf[BIG_BUFFER_SIZE + 1];
 	char	*ptr = NULL;
 	char	c;
-	int	pos;
+	size_t	len = 0;
+	size_t	pos;
+	char	*s;
 
 	if (str && stuff)
 	{
+		for (s = str; (c = *s); s++)
+		{
+			if (index(stuff, c))
+				len++;
+			len++;
+		}
+		ptr = new_malloc(len + 1);
 		for (pos = 0; (c = *str); str++)
 		{
 			if (index(stuff, c))
 			{
 				if (c == '$')
- 					lbuf[pos++] = '$';
+					ptr[pos++] = '$';
 				else
- 					lbuf[pos++] = '\\';
+					ptr[pos++] = '\\';
 			}
- 			lbuf[pos++] = c;
+			ptr[pos++] = c;
 		}
- 		lbuf[pos] = '\0';
- 		malloc_strcpy(&ptr, lbuf);
+		ptr[pos] = '\0';
 	}
 	else
 		malloc_strcpy(&ptr, str);

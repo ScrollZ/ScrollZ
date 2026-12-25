@@ -62,7 +62,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -117,16 +116,16 @@ extern void AddNick2List _((char *, int));
 extern int  AddSplitter _((char *, char *, char *));
 extern int  Check4Fake _((char *));
 extern struct friends *CheckUsers _((char *, char *));
-extern void Check4Join _((char *, char *, char *));
+extern void Check4Join _((char *, char *, size_t, char *));
 extern int  CheckChannel _((char *, char *));
 extern void NickNext _((void));
 #ifdef EXTRAS
-extern void FixName _((char *));
+extern void FixName _((char *, size_t));
 #endif
 extern void ClearKey _((char *, char *, char *));
 extern void Cdcc _((char *, char *, char *));
 extern int  readln _((FILE *, char *));
-extern void NextArg _((char *, char **, char *));
+extern void NextArg _((char *, char **, char *, size_t));
 extern void PrintSetting _((char *, char *, char *, char *));
 extern char *OpenCreateFile _((char *, int));
 extern void PrintSynch _((ChannelList *));
@@ -421,7 +420,7 @@ int HandleJoin(NickList *tmpnick, char *nick, char *userhost, char *channel, Cha
 #endif
 
     servername = tmpbuf1;
-    Check4Join(userhost, servername, channel);
+    Check4Join(userhost, servername, sizeof(tmpbuf1), channel);
     if (!strcmp(servername, "000")) {
 #ifdef WANTANSI
         if (tmpnick && tmpnick->frlist && tmpnick->frlist->privs)
@@ -852,6 +851,60 @@ int IsCmdLine(char *str, char *cmd, int len)
     else return (!my_stricmp(str, cmdbuf));
 }
 
+static int ComplIsDCC;  /* ComplLast/ComplNext point into DCC list */
+
+/* Drop completion state pointing to freed DCC entries, nicks or channels */
+static void ValidateComplState(void)
+{
+    int found;
+    DCC_list *dcc_p;
+    ChannelList *chan_p;
+    NickList *nick_p;
+
+    if (ComplIsDCC) {
+        found = !ComplLast;
+        for (dcc_p = ClientList; dcc_p && !found; dcc_p = dcc_p->next)
+            if ((void *) dcc_p->user == ComplLast ||
+                (void *) dcc_p->description == ComplLast) found = 1;
+        if (found && ComplNext) {
+            found = 0;
+            for (dcc_p = ClientList; dcc_p; dcc_p = dcc_p->next)
+                if ((void *) dcc_p == ComplNext) {
+                    found = 1;
+                    break;
+                }
+        }
+        if (!found) {
+            ComplLast = NULL;
+            ComplNext = NULL;
+        }
+        ComplIsDCC = 0;
+    }
+    if (CheckServer(curr_scr_win->server)) {
+        void *last = server_list[curr_scr_win->server].compl_last;
+        void *next = server_list[curr_scr_win->server].compl_next;
+        ChannelList *cchan = server_list[curr_scr_win->server].compl_channel;
+        int lastok = !last, nextok = !next, chanok = !cchan;
+
+        for (chan_p = server_list[curr_scr_win->server].chan_list; chan_p;
+             chan_p = chan_p->next) {
+            if (chan_p == cchan) chanok = 1;
+            if ((void *) chan_p == next) nextok = 1;
+            if ((void *) chan_p->channel == last) lastok = 1;
+            for (nick_p = chan_p->nicks; nick_p; nick_p = nick_p->next) {
+                if ((void *) nick_p == next) nextok = 1;
+                if ((void *) nick_p->nick == last) lastok = 1;
+            }
+        }
+        if (!lastok || !nextok || !chanok) {
+            server_list[curr_scr_win->server].compl_last = NULL;
+            server_list[curr_scr_win->server].compl_next = NULL;
+            server_list[curr_scr_win->server].compl_channel = NULL;
+        }
+    }
+}
+
+
 /* Change the right pointers to NULL if needed */
 void FixCompl(void **last, void **next, char *completing, char *newcompl, int length)
 {
@@ -903,6 +956,7 @@ chat_begin:
         }
         for (i = 0; i < length; i++) input_backspace(' ', NULL);
         for (p = dcc_p->user; *p; p++) input_add_character(*p, NULL);
+        ComplIsDCC = 1;
         ComplLast = dcc_p->user;
         if (dcc_p->next) ComplNext = dcc_p->next;
         else ComplNext = NULL;
@@ -947,6 +1001,7 @@ get_begin:
         }
         for (i = 0; i < length; i++)input_backspace(' ', NULL);
         for (p = dcc_p->description; *p; p++) input_add_character(*p, NULL);
+        ComplIsDCC = 1;
         ComplLast = dcc_p->description;
         if (dcc_p->next) ComplNext = dcc_p->next;
         else ComplNext = NULL;
@@ -969,8 +1024,6 @@ int HandletabNextDCCSend(int argc, char argv[3][32], char *completing, char *new
         (argc >= 1 && IsCmdLine(argv[0], "loa", 3)) ||
 	(argc == 2 && IsCmdLine(argv[0], "set", 3) &&
          !my_stricmp(argv[1], "away_file") ||
-         !my_stricmp(argv[1], "decrypt_program") ||
-         !my_stricmp(argv[1], "encrypt_program") ||
          !my_stricmp(argv[1], "help_path") ||
          !my_stricmp(argv[1], "history_file") ||
          !my_stricmp(argv[1], "load_path") ||
@@ -996,7 +1049,7 @@ send_begin:
             if (p == completing) *dir = '/';
             else {
                 strmcpy(dir, completing, sizeof(dir));
-                if (p - completing < mybufsize / 2) dir[p - completing] = '\0';
+                if ((size_t) (p - completing) < sizeof(dir)) dir[p - completing] = '\0';
                 strmcpy(filepath, dir, sizeof(filepath));
             }
             strmcpy(file, p + 1, sizeof(file));
@@ -1372,6 +1425,7 @@ void HandleTabNext(u_int key, char *ptr)
     }
     sscanf(min_pos, "%31s %31s %31s", argv[0], argv[1], argv[2]);
 
+    ValidateComplState();
     if (HandletabNextDCCChat(argc, argv, completing, newcompl, length))
         return;
     if (HandletabNextDCCGet(argc, argv, completing, newcompl, length))
@@ -1433,7 +1487,7 @@ int HandleNotice(char *nick, char *notice, char *userhost, int print, char *to, 
 #ifdef CELECOSM
     char tmpbuf1[mybufsize / 2];
 #endif
-    char tmpbuf2[mybufsize / 8];
+    char tmpbuf2[mybufsize / 4];
 #ifdef WANTANSI
     char nbuf[COLORIZED_NICK_LEN];
     char natbuf[mybufsize / 2];
@@ -1549,7 +1603,7 @@ void HandleRename(char **dccstuff)
     char tmpbuf[mybufsize/8];
 
     if (RenameFiles) {
-        FixName(tmpbuf);
+        FixName(tmpbuf,sizeof(tmpbuf));
         new_free(dccstuff);
         malloc_strcpy(dccstuff,tmpbuf);
     }
@@ -1800,6 +1854,20 @@ int AddBan(char *ban, char *channel, int server, char *nick, int exception, time
     return(1);
 }
 
+/* Invalidate ban pager state if it walks the ban list of given channel */
+static void InvalidateBanPager(ChannelList *chan)
+{
+    struct bans *b;
+
+    if (!tmpbn || !chan) return;
+    for (b=chan->banlist;b;b=b->next)
+        if (b==tmpbn) {
+            tmpbn=NULL;
+            tmpbanlist=NULL;
+            return;
+        }
+}
+
 /* This removes ban from ban list */
 int RemoveBan(char *ban, int exception, ChannelList *chan)
 {
@@ -1807,6 +1875,7 @@ int RemoveBan(char *ban, int exception, ChannelList *chan)
     struct bans *tmpbanprev=NULL;
 
     if (!chan) return(1);
+    InvalidateBanPager(chan);
     if (chan) {
         for (tmpban=chan->banlist;tmpban;tmpban=tmpban->next) {
             if (tmpban->exception==exception && !strcmp(ban,tmpban->ban))
@@ -1818,7 +1887,6 @@ int RemoveBan(char *ban, int exception, ChannelList *chan)
             else chan->banlist=tmpban->next;
         }
     }
-    if (tmpbn==tmpban) tmpbn=NULL;
     if (tmpban) {
         new_free(&(tmpban->ban));
         new_free(&(tmpban->who));
@@ -1997,13 +2065,9 @@ void HandleFakes(char *line, char *from, int server)
     tmpnick=new_next_arg(tmparg,&tmparg);
     tmpstr=new_next_arg(tmparg,&tmparg);
     tmpchan=new_next_arg(tmparg,&tmparg);
-    tmpwhat=tmpchan;
-    while (*tmpwhat) tmpwhat++;
-    tmpwhat++;
-    tmparg=tmpwhat;
-    while (*tmparg) tmparg++;
-    tmparg--;
-    *tmparg=0;
+    if (!tmpnick || !tmpchan) return;
+    tmpwhat=tmparg;
+    if (*tmpwhat) tmpwhat[strlen(tmpwhat)-1]='\0';
     for (chan=server_list[server].chan_list;chan;chan=chan->next)
         if (chan->ShowFakes && server==chan->server && !my_stricmp(tmpchan,chan->channel)) {
 #ifdef WANTANSI
@@ -2169,10 +2233,10 @@ void ScatterKick(char *command, char *args, char *subargs)
                                             strmcat(tmpbuf2,get_server_nickname(from_server),sizeof(tmpbuf2) - 1);
                                             strmcat(tmpbuf2,tmpstr1,sizeof(tmpbuf2) - 1);
                                         }
-                                        else if (*tmpstr1!=';') strcat(tmpbuf2,tmpstr1);
+                                        else if (*tmpstr1!=';') strmcat(tmpbuf2,tmpstr1,sizeof(tmpbuf2) - 1);
                                         strmcat(tmpbuf2," ",sizeof(tmpbuf2) - 1);
                                     } while (tmpstr1 && *tmpstr1!=';');
-                                    while (tmpbuf2[strlen(tmpbuf2)-1]==' ') tmpbuf2[strlen(tmpbuf2)-1]=0;
+                                    while (*tmpbuf2 && tmpbuf2[strlen(tmpbuf2)-1]==' ') tmpbuf2[strlen(tmpbuf2)-1]=0;
                                     if (tmpbuf2[0]) comment=tmpbuf2;
                                     else comment=DefaultSK;
 #ifdef CELE
@@ -2700,7 +2764,7 @@ void ClearBans(ChannelList *chan)
     struct bans *tmpbant;
     struct hashstr *tmp;
 
-    if (tmpbn==chan->banlist) tmpbn=NULL;
+    InvalidateBanPager(chan);
     for (tmpbant=chan->banlist;tmpbant;) {
         tmpban=tmpbant;
         tmpbant=tmpbant->next;
@@ -3097,17 +3161,19 @@ void ListServers(char *command, char *args, char *subargs)
         else *tmpbuf = '\0';
         if (i != from_server) say("%c%-2d %s  %d%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                                  server_list[i].enable_ssl ? '!' : ' ',
+                                  server_list[i].enable_ssl ? '!' :
+                                  (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                  ' ',
+                                  server_list[i].enable_ws ? 'W' : ' ',
 #endif
                                   i, server_list[i].name, server_list[i].port,
                                   tmpbuf);
         else say("%c%-2d %c%s%c  %d%s",
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-                server_list[i].enable_ssl ? '!' : ' ',
+                server_list[i].enable_ssl ? '!' :
+                (server_list[i].enable_ws ? 'W' : ' '),
 #else
-                                  ' ',
+                                  server_list[i].enable_ws ? 'W' : ' ',
 #endif
                 i, bold, server_list[i].name, bold, server_list[i].port,
                 tmpbuf);
@@ -3181,11 +3247,15 @@ char *PickSignOff(void)
     if (filepath && (fp=fopen(filepath,"r"))) {
         while (readln(fp,tmpbuf1)) {
             pointer=tmpbuf1;
-            NextArg(pointer,&pointer,tmpbuf2);
+            NextArg(pointer,&pointer,tmpbuf2,sizeof(tmpbuf2));
             if (!my_stricmp("SIOFF",tmpbuf2)) count++;
             if (count==number) break;
         }
         fclose(fp);
+        /* PATCHED (static analysis): pointer stays NULL if the
+         * file had fewer lines than requested; don't dereference it. */
+        if (!pointer)
+            return (NULL);
         while (isspace(*pointer)) pointer++;
         strmcpy(tmpbuf3,pointer,mybufsize/2);
         return(tmpbuf3);
@@ -3210,11 +3280,15 @@ char *PickScatterKick(int number)
     if (filepath && (fp=fopen(filepath,"r"))) {
         while (readln(fp,tmpbuf1)) {
             pointer=tmpbuf1;
-            NextArg(pointer,&pointer,tmpbuf2);
+            NextArg(pointer,&pointer,tmpbuf2,sizeof(tmpbuf2));
             if (!my_stricmp("SKICK",tmpbuf2)) count++;
             if (count==number) break;
         }
         fclose(fp);
+        /* PATCHED (static analysis): same NULL-pointer guard
+         * as PickSignOff() above. */
+        if (!pointer)
+            return (NULL);
         while (isspace(*pointer)) pointer++;
         return(pointer);
     }
@@ -3323,7 +3397,10 @@ void LLook(char *command, char *args, char *subargs)
             filename=new_next_arg(args,&args);
             if (filename && *filename) {
                 filepath=OpenCreateFile(filename,1);
-                unlink(filepath);
+                /* PATCHED (static analysis): check filepath
+                 * before unlink() dereferenced it. */
+                if (filepath)
+                    unlink(filepath);
                 if (filepath && (fp=fopen(filepath,"w"))) {
                     for (tmpsplit=splitlist;tmpsplit;tmpsplit=tmpsplit->next) {
                         fprintf(fp,"%s\n",tmpsplit->servers);
@@ -3381,9 +3458,9 @@ void HandleLinks(char *servers)
             tmp2->next=NULL;
             tmp1->servers=NULL;
             tmp2->servers=NULL;
-            NextArg(tmpstr,&tmpstr,tmpbuf);
+            NextArg(tmpstr,&tmpstr,tmpbuf,sizeof(tmpbuf));
             malloc_strcpy(&(tmp1->servers),tmpbuf);
-            NextArg(tmpstr,&tmpstr,tmpbuf);
+            NextArg(tmpstr,&tmpstr,tmpbuf,sizeof(tmpbuf));
             malloc_strcat(&(tmp2->servers),tmpbuf);
             if (inSZLinks==1) {
                 found1=0;

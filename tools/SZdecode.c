@@ -221,16 +221,28 @@ int Base64Decode(int c)
     return(0);
 }
 
-void DecryptString(char *dest, char *src, char *key)
+void DecryptString(char *dest, size_t destsize, char *src, char *key)
 {
     int i;
     unsigned int l, r;
     char *s, *d;
+    size_t len;
+
+    if (!dest || !src || !key || destsize == 0)
+        return;
+
+    *dest = '\0';
+    len = strlen(src);
+    if (len < 12)
+        return;
+
+    /* Ciphertext must be in multiples of 12 characters */
+    len = (len / 12) * 12;
 
     BlowfishInit(key, strlen(key));
     s = src;
     d = dest;
-    while (s && *s) {
+    while ((size_t)(s - src) + 12 <= len && (size_t)(d - dest) + 8 < destsize) {
         l = 0;
         r = 0;
         for (i = 0; i < 6; i++) r |= (Base64Decode(*s++)) << (i * 6);
@@ -299,10 +311,22 @@ int main(int argc, char **argv)
         printf("Error, can't open file %s\n", filename);
         return(2);
     }
-    while (fgets(tmpbuf, 2048, fp)) {
-        if (tmpbuf[strlen(tmpbuf) - 1] == '\n') tmpbuf[strlen(tmpbuf) - 1] = '\0';
-        DecryptString(decbuf, tmpbuf, passbuf);
+    memset(tmpbuf, 0, sizeof(tmpbuf));
+    memset(decbuf, 0, sizeof(decbuf));
+    while (fgets(tmpbuf, sizeof(tmpbuf), fp)) {
+        size_t len = strlen(tmpbuf);
+        if (len > 0 && tmpbuf[len - 1] == '\n') {
+            tmpbuf[len - 1] = '\0';
+            len--;
+        }
+        if (len > 0 && tmpbuf[len - 1] == '\r') {
+            tmpbuf[len - 1] = '\0';
+            len--;
+        }
+        DecryptString(decbuf, sizeof(decbuf), tmpbuf, passbuf);
         printf("%s\n", decbuf);
+        memset(tmpbuf, 0, sizeof(tmpbuf));
+        memset(decbuf, 0, sizeof(decbuf));
     }
     fclose(fp);
     return(0);

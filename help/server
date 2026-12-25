@@ -9,10 +9,17 @@
 Usage: SERVER <name of server>|<number in server_list> [<port>]]
        SERVER <name of server>[:<port>[:<password>[:<nickname>[:<group>]]]]
        SERVER -SSL <args as above>
+       SERVER -WS <args as above>
        SERVER [+|-]
        SERVER -DELETE <number in server_list>
   If server name starts with an exclamation mark (!) a SSL connection
   is established.
+  If server name starts with ws:// a WebSocket connection is established
+  (IRCv3 websocket extension, RFC 6455); wss:// selects WebSocket over
+  TLS.  WebSocket connections use port 80 (or 443 for wss://) when no
+  port is given.  A request path may follow the host name, e.g.
+  wss://host/webirc/websocket/:443.  The WebSocket setting and path are
+  remembered for the server, so later re-connects reuse them.
   Switches your primary server to the server specified at the
   specified port number.   If no port number is given, the default
   port number is used.   Your channel and AWAY status will remain
@@ -71,6 +78,9 @@ Usage: SERVER <name of server>|<number in server_list> [<port>]]
 Available flags:
   -SSL <normal arguments>
     Make this a SSL connection.
+  -WS <normal arguments>
+    Make this a WebSocket connection (IRCv3 websocket extension).
+    Equivalent to prefixing the server name with ws://.
   -DELETE <number in servers list>
     Allows you to remove servers from the internal server list.
 

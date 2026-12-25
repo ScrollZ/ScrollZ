@@ -71,7 +71,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -954,7 +953,7 @@ void BanKick(char *command, char *args, char *subargs)
             }
 #ifdef EXTRAS
             if (joiner) {
-                if (index(command,'I')) {
+                if (index(command,'I') && joiner->userhost) {
                     send_text(joiner->nick, "You're now being ignored", "NOTICE");
                     snprintf(tmpbuf1, sizeof(tmpbuf1), "%s ALL", joiner->userhost);
                     snprintf(tmpbuf2, sizeof(tmpbuf2), "%d", IgnoreTime);
@@ -3026,27 +3025,31 @@ void OnBans(char **args, int exception)
 
     if (server_list[parsing_server_index].SZUnban>=2) {
         chan=*args;
+        if (!chan) return;
         args++;
         daban=*args;
+        if (!daban) return;
         args++;
         server=from_server;
         if (*args) {
             who=*args;
             args++;
-            when=atoi(*args);
+            when=*args?atoi(*args):0;
             AddBan(daban,chan,server,who,exception,when,NULL);
         }
         else AddBan(daban,chan,server,NULL,exception,time((time_t *) 0),NULL);
     }
     else if (server_list[parsing_server_index].SZUnban==1) {  /* show bans */
         chan=*args;
+        if (!chan) return;
         args++;
         daban=*args;
+        if (!daban) return;
         args++;
         if (*args) {
             who=*args;
             args++;
-            when=atoi(*args);
+            when=*args?atoi(*args):0;
             say("%s %-30s %s %s",chan,daban,who,FormatTime(time((time_t *) 0)-when));
         }
         else say("%s %s",chan,daban);
@@ -3137,7 +3140,7 @@ void Ignore(char *command, char *args, char *subargs)
             return;
         }
         joiner=CheckJoiners(tmpnick,NULL,from_server,NULL);
-        if (joiner) {
+        if (joiner && joiner->userhost) {
             strmcpy(tmpbuf2,joiner->userhost,sizeof(tmpbuf2));
             UserDomainList(tmpbuf2);
             snprintf(tmpbuf1,sizeof(tmpbuf1),"%s %s",tmpbuf2,args);
@@ -3677,7 +3680,7 @@ int AddSplitter(char *nick, char *channel, char *servers)
 }
 
 /* Checks if net has joined and returns server name if so */
-void Check4Join(char *userhost, char *servername, char *channel)
+void Check4Join(char *userhost, char *servername, size_t servernamesize, char *channel)
 {
     struct wholeftstr *wholeft;
     struct wholeftstr *tmpwholeft;
@@ -3698,15 +3701,15 @@ void Check4Join(char *userhost, char *servername, char *channel)
                 while (tmplist) {
                     if (tmplist->userhost && !my_stricmp(userhost,tmplist->userhost)) {
                         wholeft->count--;
-                        if (wholeft->print) strcpy(servername,"111");
+                        if (wholeft->print) strmcpy(servername,"111",servernamesize);
                         else {
                             if ((wholeft->total<=3 && wholeft->count<=wholeft->total-1) ||
                                 (wholeft->total>=4 && wholeft->total<=6 && wholeft->count<=wholeft->total-2) ||
                                 (wholeft->total>=7 && wholeft->count<=(wholeft->total)/3)) {
-                                strcpy(servername,wholeft->splitserver);
+                                strmcpy(servername,wholeft->splitserver,servernamesize);
                                 wholeft->print=1;
                             }
-                            else strcpy(servername,"111");
+                            else strmcpy(servername,"111",servernamesize);
                         }
                         if (tmplist==wholch->nicklist) wholch->nicklist=tmplist->next;
                         else tmpjoin->next=tmplist->next;
@@ -3738,7 +3741,7 @@ void Check4Join(char *userhost, char *servername, char *channel)
         tmpwholeft=wholeft;
         wholeft=wholeft->next;
     }
-    strcpy(servername,"000");
+    strmcpy(servername,"000",servernamesize);
 }
 
 /* Tells you all the nicks that went away with the split */
@@ -3929,6 +3932,7 @@ void NewHost(char *command, char *args, char *subargs)
     char putbuf[mybufsize / 4 + 1];
     char tmpbuf[mybufsize / 4 + 1];
     char filename[mybufsize / 16];
+    int  tmpfd;
     FILE *fp;
     struct hostent *hostaddr;
     /* for uname */
@@ -3936,7 +3940,6 @@ void NewHost(char *command, char *args, char *subargs)
     /* for ioctl -> linux only */
 #ifdef __linux__
     int tmpsock;
-    int oldumask;
     char *ipbuf;
     size_t skip;
     struct ifconf ifc;
@@ -3969,16 +3972,19 @@ void NewHost(char *command, char *args, char *subargs)
         else if (wild_match("*sunos*", unamebuf.sysname)) type = 3;
     }
     /* create temporary file */
-    snprintf(filename, sizeof(filename),
-             "/tmp/sztmp%ld.%d", time((time_t *) 0) % 10000, getpid());
+    strmcpy(filename, "/tmp/sztmpXXXXXX", sizeof(filename));
+    tmpfd = mkstemp(filename);
+    if (tmpfd < 0) {
+        say("Error, can't create temporary file, aborting");
+        return;
+    }
     /* for linux we use ioctl() to obtain configured ips */
 #ifdef __linux__
     /* obtain device name */
-    oldumask = umask(0177);
-    if ((fp = fopen(filename, "w")) == NULL) {
+    if ((fp = fdopen(tmpfd, "w")) == NULL) {
         say("Error, can't open temporary file for writing, aborting");
+        close(tmpfd);
         unlink(filename);
-        umask(oldumask);
         return;
     }
     /* we need open socket for ioctl() to work */
@@ -3986,14 +3992,12 @@ void NewHost(char *command, char *args, char *subargs)
         say("Error obtaining socket, aborting");
         fclose(fp);
         unlink(filename);
-        umask(oldumask);
         return;
     }
     if ((ipbuf = (char *) new_malloc(MAXIPNUM * sizeof(ifr))) == NULL) {
         say("Error allocating memory, aborting");
         fclose(fp);
         unlink(filename);
-        umask(oldumask);
         close(tmpsock);
         return;
     }
@@ -4003,7 +4007,6 @@ void NewHost(char *command, char *args, char *subargs)
         say("Error querying allocated IP addresses, aborting");
         fclose(fp);
         unlink(filename);
-        umask(oldumask);
         close(tmpsock);
         new_free(&ipbuf);
         return;
@@ -4027,7 +4030,6 @@ void NewHost(char *command, char *args, char *subargs)
     }
     close(tmpsock);
     fclose(fp);
-    umask(oldumask);
     new_free(&ipbuf);
 #else  /* __linux__ */
     /* run /sbin/ifconfig */
@@ -4042,6 +4044,7 @@ void NewHost(char *command, char *args, char *subargs)
             tmpstr = "-a";
             break;
     }
+    close(tmpfd);
     snprintf(tmpbuf, sizeof(tmpbuf),
              "/sbin/ifconfig %s >%s 2>/dev/null", tmpstr, filename);
     system(tmpbuf);

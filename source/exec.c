@@ -303,14 +303,30 @@ check_process_limits(void)
 	}
 }
 
+/*
+ * process_still_valid: checks that proc is still the process at index i
+ * (it may have been deleted by user code run from a hook)
+ */
+static int
+process_still_valid(int i, Process *proc)
+{
+	return (process_list && i >= 0 && i < process_list_size &&
+		process_list[i] == proc);
+}
+
 static void
 send_exec_result(Process *proc, char *exec_buffer)
 {
 	if (proc->redirect)
 	{
-		if (!strcmp(proc->redirect, "FILTER"))
+		char *who = NULL, *redirect = NULL;
+
+		/* user code may delete proc while we are running */
+		malloc_strcpy(&who, proc->who);
+		malloc_strcpy(&redirect, proc->redirect);
+		if (!strcmp(redirect, "FILTER"))
 		{
-			char *rest, *filter;
+			char *rest, *filter, *quoted, *q;
 			int arg_flag = 0;
 
 			rest = exec_buffer;
@@ -320,11 +336,31 @@ send_exec_result(Process *proc, char *exec_buffer)
 			while (*rest == ' ')
 				++rest;
 
-			filter = call_function(proc->who,
-				exec_buffer /* f_args */,
+			/*
+			 * Escape '\' and '$' so that the child's output is
+			 * passed to the function as data and is not
+			 * $-expanded.
+			 */
+			q = quoted = (char *) new_malloc(strlen(exec_buffer) * 2 + 1);
+			{
+				char *p;
+
+				for (p = exec_buffer; *p; p++)
+				{
+					if (*p == '\\' || *p == '$')
+						*q++ = '\\';
+					*q++ = *p;
+				}
+				*q = '\0';
+			}
+
+			filter = call_function(who,
+				quoted /* f_args */,
 				empty_string /* args */,
 				&arg_flag);
-			if (filter)
+			new_free(&quoted);
+			/* never run child output as a command by itself */
+			if (filter && *filter)
 			{
 				char *sub_buffer = NULL;
 
@@ -334,13 +370,15 @@ send_exec_result(Process *proc, char *exec_buffer)
 				
 				parse_command(sub_buffer, 0, empty_string);
 				new_free(&sub_buffer);
-				new_free(&filter);
 			}
+			new_free(&filter);
 		}
 		else
 		{
-			send_text(proc->who, exec_buffer, proc->redirect);
+			send_text(who, exec_buffer, redirect);
 		}
+		new_free(&who);
+		new_free(&redirect);
 	}
 	else
 		put_it("%s", exec_buffer);
@@ -392,6 +430,8 @@ do_processes(fd_set *rd)
 					else
 						flag = do_hook(EXEC_PROMPT_LIST, "%d %s", i, exec_buffer);
 					from_server = server;
+					if (!process_still_valid(i, proc))
+						break;
 					set_prompt_by_refnum(proc->refnum, exec_buffer);
 					update_input(UPDATE_ALL);
 					/* if (flag == 0) */
@@ -415,7 +455,7 @@ do_processes(fd_set *rd)
 					else
 						flag = do_hook(EXEC_LIST, "%d %s", i, exec_buffer);
 
-					if (flag)
+					if (flag && process_still_valid(i, proc))
 						send_exec_result(proc, exec_buffer);
 					message_to(0);
 					from_server = server;
@@ -449,6 +489,11 @@ do_processes(fd_set *rd)
 						flag = do_hook(EXEC_PROMPT_LIST, "%s %s", proc->logical, exec_buffer);
 					else
 						flag = do_hook(EXEC_PROMPT_LIST, "%d %s", i, exec_buffer);
+					if (!process_still_valid(i, proc))
+					{
+						from_server = server;
+						break;
+					}
 					set_prompt_by_refnum(proc->refnum, exec_buffer);
 					update_input(UPDATE_ALL);
 					from_server = server;
@@ -472,7 +517,7 @@ do_processes(fd_set *rd)
 						flag = do_hook(EXEC_ERRORS_LIST, "%s %s", proc->logical, exec_buffer);
 					else
 						flag = do_hook(EXEC_ERRORS_LIST, "%d %s", i, exec_buffer);
-					if (flag)
+					if (flag && process_still_valid(i, proc))
 						send_exec_result(proc, exec_buffer);
 					message_to(0);
 					from_server = server;
@@ -548,6 +593,8 @@ add_process_wait(int proc_index, char *cmd)
 {
 	List	*new,
 		**posn;
+	if (!process_list || !valid_process_index(proc_index))
+		return;
 
 	for (posn = &process_list[proc_index]->waitcmds; *posn != (List *) 0; posn = &(*posn)->next)
 		;
@@ -730,7 +777,7 @@ add_process(char *name, char *logical, int pid, int p_stdin, int p_stdout, int p
 static	void
 kill_process(int kill_index, int sig)
 {
-	if (process_list && (kill_index < process_list_size) && process_list[kill_index])
+	if (process_list && valid_process_index(kill_index))
 	{
 		pid_t	pgid;
 
@@ -998,7 +1045,11 @@ get_process_index(char **args)
 		else
 			return (-1);
 		if (is_number(s))
-			return (atoi(s));
+		{
+			int	idx = atoi(s);
+
+			return (idx < 0 ? -1 : idx);
+		}
 		else
 			return (logical_to_index(s));
 	}
