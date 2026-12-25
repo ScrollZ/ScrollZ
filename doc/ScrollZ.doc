@@ -49,6 +49,7 @@
   8.1.  How to enable DCCs if you are behind a firewall
   8.2.  How to connect via bouncer to multiple IRC networks
   8.3.  How to fix terminal size in screen
+  8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
 
 
   1.  Introduction
@@ -745,3 +746,57 @@
 
   The above works at least on Linux, for other platforms you might
   have to read the manual page for stty command.
+
+  8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
+
+  ScrollZ can connect to IRC servers that offer the IRCv3 websocket
+  extension (RFC 6455), e.g. through a WebSocket-to-IRC proxy.  A
+  WebSocket connection is set up like this:
+
+  1. Prefix the server name with ws:// (or wss:// for WebSocket over
+     TLS):
+     /server ws://irc.example.net
+     /server wss://irc.example.net
+     The connection uses the IRCv3 default port 80 (443 for wss://)
+     when no port is given; any port can be given with the usual :port
+     syntax:
+     /server ws://irc.example.net:8080
+
+  2. Or use the -WS switch:
+     /server -WS irc.example.net
+     which is equivalent to the ws:// prefix.
+
+  Some WebSocket gateways answer only on a specific URL path (for
+  example /webirc/websocket/).  Put the path right after the host name,
+  before the optional :port:
+     /server wss://irc.example.net/webirc/websocket/
+     /server wss://irc.example.net/webirc/websocket/:8443
+  The path is stored with the server entry and reused on re-connects;
+  it may also be used in IRCSERVER entries.  Without a path "/" is
+  requested.
+
+  The client offers both IRCv3 subprotocols and prefers
+  binary.ircv3.net over text.ircv3.net.  On text.ircv3.net, outgoing
+  lines that are not valid UTF-8 (e.g. ISO-8859-1 text) are converted
+  to UTF-8, and incoming text messages that are not valid UTF-8 close
+  the connection with status 1007.  The upgrade must complete within
+  15 seconds, a server that selects an extension or a subprotocol that
+  was not offered is rejected, and messages larger than 4096 bytes are
+  refused.
+
+  The WebSocket setting is remembered for the server: /server with no
+  arguments marks WebSocket servers with a 'W' next to the '!' used
+  for SSL servers, and re-connects to a marked server reuse the
+  WebSocket transport.  WebSocket entries also work in the IRCSERVER
+  environment variable and on the command line (same ws:// / wss://
+  syntax).
+
+  wss:// upgrades the connection to TLS before the WebSocket handshake
+  and uses the same certificate checking as regular SSL connections
+  (see /help set, ssl_verify_certificate and ssl_ca_file).
+
+  Limitations (current version):
+  - WebSocket connections always use direct mode; the ircio,
+    ircflush and wserv helper-process modes are not available for
+    WebSocket servers.
+

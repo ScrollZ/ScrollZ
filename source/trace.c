@@ -214,6 +214,10 @@ void TraceServerInfo(int indent, int fullinfo)
         Trace(SZ_TRACE_SERVER, "%s  enable ssl: %d",
               tmpbuf, server_list[i].enable_ssl);
 #endif
+/**** WebSocket (IRCv3 ws://) support ****/
+        Trace(SZ_TRACE_SERVER, "%s  enable ws: %d",
+              tmpbuf, server_list[i].enable_ws);
+/****************************************************************************/
         if (fullinfo) {
           Trace(SZ_TRACE_SERVER, "%s  channels:", tmpbuf);
           TraceChannelInfo(indent + 4, server_list[i].chan_list);

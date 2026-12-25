@@ -7,7 +7,15 @@
 
 LIBS	= @LIBS@
 CC	= @CC@
-CFLAGS	= @CFLAGS@
+# Keep in sync with Makefile.in: modern GCC (>=14) needs gnu17 (C23 empty
+# parameter lists break ScrollZ's K&R-style function pointers) plus
+# -Wno-error for warnings GCC 14+ made errors by default.
+CFLAGS	= @CFLAGS@ -std=gnu17 \
+	-Wno-error=implicit-function-declaration \
+	-Wno-error=implicit-int \
+	-Wno-error=incompatible-pointer-types \
+	-Wno-error=int-conversion \
+	-Wno-error=return-mismatch
 LDFLAGS	= @LDFLAGS@
 LEX	= @LEX@
 LEXLIB	= @LEXLIB@
@@ -22,12 +30,14 @@ OBJECTS = alias.o blowfish.o cdcc.o celerity.o colorhash.o crypt.o ctcp.o dcc.o 
 	mail.o menu.o msgsplit.o names.o newio.o notice.o notify.o numbers.o operv.o\
 	output.o parse.o queue.o reg.o scandir.o screen.o server.o stack.o\
 	status.o term.o translat.o vars.o whois.o whowas.o window.o\
+	sha-1.o websocket.o \
 	dh1080.o fish.o sha-256.o trace.o @EXTRA_OBJECTS@
 
 SOURCES = alias.c blowfish.c cdcc.c celerity.c colorhash.c crypt.c ctcp.c dcc.c debug.c\
 	edit.c edit2.c edit3.c edit4.c edit5.c edit6.c exec.c files.c\
 	flood.c funny.c help.c history.c hold.c hook.c if.c ignore.c\
 	input.c irc.c ircaux.c ircsig.c keys.c lastlog.c list.c log.c\
+	sha-1.c websocket.c \
 	mail.c menu.c msgsplit.c names.c newio.c notice.c notify.c numbers.c operv.c\
 	output.c parse.c queue.c reg.c scandir.c screen.c server.c stack.c\
 	status.c term.c translat.c vars.c whois.c whowas.c window.c\
