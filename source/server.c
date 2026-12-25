@@ -46,6 +46,11 @@
 int	connect_to_unix _((int, char *));
 #endif /* HAVE_SYS_UN_H */
 
+/**** inet_pton()/address helpers for certificate name
+	 * matching (peer_cert_matches_name()). ****/
+#include <arpa/inet.h>
+#include <netinet/in.h>
+
 #include "server.h"
 #include "sasl.h"
 #include "screen.h"
@@ -470,7 +475,7 @@ do_server(fd_set *rd, fd_set *wd)
 /**************************** PATCHED by Flier ******************************/
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
 				if (server_list[from_server].enable_ssl)
-					junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE, des,
+					junk = SSL_dgets(bufptr, BIG_BUFFER_SIZE - len, des,
 #if defined(HAVE_SSL)
 									 &server_list[from_server].session);
 #elif defined(HAVE_OPENSSL)
@@ -1633,7 +1638,6 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 #if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
                         SSLconnect = 0;
                         WSSconnect = 0;
-                        if (*server_name == '!') server_list[server_index].enable_ssl = 1;
 #endif
 /****************************************************************************/
 			return -1;
@@ -1723,6 +1727,313 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
 	return 0;
 }
 
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+/*
+ * Copy a certificate name field to dst for display, replacing control
+ * characters: the value comes from the (possibly hostile) peer and is
+ * printed on the user's terminal.
+ */
+static void
+cert_name_for_display(char *dst, size_t dstsize, const char *src, size_t srclen)
+{
+    size_t i;
+
+    if (srclen > dstsize - 1)
+        srclen = dstsize - 1;
+    for (i = 0; i < srclen; i++)
+        dst[i] = ((unsigned char) src[i] < 0x20 || (unsigned char) src[i] == 0x7f)
+                 ? '?' : src[i];
+    dst[srclen] = '\0';
+}
+#endif
+
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+/*
+ * Server Name Indication: virtual-hosting TLS front ends (and most
+ * WebSocket gateways) pick the certificate by SNI, so without it the
+ * name check against the presented certificate fails.  IP literals are
+ * not valid SNI host names (RFC 6066).
+ */
+static int
+tls_name_is_dns(const char *name)
+{
+	struct in_addr v4;
+	struct in6_addr v6;
+
+	return name && *name && *name != '/' &&
+	       inet_pton(AF_INET, name, &v4) != 1 &&
+	       inet_pton(AF_INET6, name, &v6) != 1;
+}
+#endif
+
+/*
+ * Show the certificate chain presented by the server: for each
+ * certificate its subject, issuer, validity period and SHA-256
+ * fingerprint, so the user can see exactly which certificate was
+ * used (e.g. when a self signed certificate makes the connection
+ * fail).  Used when connecting and by /SZINFO.  All strings come from
+ * the peer and are sanitized before being displayed.
+ */
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+static void
+say_cert_details(int depth, const char *subject, const char *issuer,
+                 const char *from, const char *to, const char *fingerprint)
+{
+    say("SSL: certificate %d subject: %s", depth, subject);
+    say("SSL: certificate %d issuer:  %s", depth, issuer);
+    say("SSL: certificate %d valid from %s to %s", depth, from, to);
+    say("SSL: certificate %d SHA-256:  %s", depth, fingerprint);
+}
+
+/* Append "kind:name" to a comma separated list, ending it with "..."
+ * when the buffer is full. */
+static void
+cert_names_append(char *dst, size_t dstsize, const char *kind, const char *name)
+{
+    size_t len = strlen(dst), need = strlen(kind) + strlen(name) + (len ? 2 : 0);
+
+    if (len + need + 6 > dstsize) {
+        if (len < 3 || strcmp(dst + len - 3, "..."))
+            snprintf(dst + len, dstsize - len, "%s...", len ? ", " : "");
+        return;
+    }
+    snprintf(dst + len, dstsize - len, "%s%s%s", len ? ", " : "", kind, name);
+}
+
+/* What the server certificate (index 0) says about the name we asked
+ * for: its subjectAltName list, whether it covers that name, and
+ * whether SNI was sent.  A certificate whose subject differs from the
+ * server name is trusted when the name is in this list. */
+static void
+say_cert_names(const char *names, int covers, const char *servername,
+               const char *sni)
+{
+    say("SSL: certificate 0 alternative names: %s",
+        names[0] ? names : "(none, common name is used)");
+    say("SSL: requested name %s is %s by certificate 0 (SNI %s)", servername,
+        covers ? "covered" : "NOT covered", sni ? "sent" : "not sent");
+}
+
+static void
+cert_fingerprint_for_display(const unsigned char *md, size_t len,
+                             char *dst, size_t dstsize)
+{
+    size_t i, pos = 0;
+
+    dst[0] = '\0';
+    for (i = 0; i < len && pos + 4 <= dstsize; i++)
+        pos += snprintf(dst + pos, dstsize - pos, i ? ":%02X" : "%02X", md[i]);
+}
+#endif
+
+#if defined(HAVE_SSL)
+static void
+cert_time_for_display(time_t t, char *dst, size_t dstsize)
+{
+    struct tm tmbuf;
+
+    if (t == (time_t) -1 || gmtime_r(&t, &tmbuf) == NULL ||
+        strftime(dst, dstsize, "%Y-%m-%d %H:%M:%S UTC", &tmbuf) == 0)
+        snprintf(dst, dstsize, "?");
+}
+
+static void
+say_peer_cert_chain(gnutls_session_t session, const char *servername)
+{
+    const gnutls_datum_t *certlist;
+    unsigned int numcerts, i;
+
+    if (gnutls_certificate_type_get(session) != GNUTLS_CRT_X509)
+        return;
+    certlist = gnutls_certificate_get_peers(session, &numcerts);
+    if (certlist == NULL || numcerts == 0)
+    {
+        say("SSL: no server certificate available");
+        return;
+    }
+    for (i = 0; i < numcerts; i++)
+    {
+        gnutls_x509_crt_t cert;
+        char dn[512], idn[512], subject[512], issuer[512];
+        char from[40], to[40], fphex[128];
+        unsigned char fp[32];
+        size_t dnsize = sizeof(dn), idnsize = sizeof(idn), fpsize = sizeof(fp);
+
+        if (gnutls_x509_crt_init(&cert) < 0)
+            continue;
+        if (gnutls_x509_crt_import(cert, &certlist[i], GNUTLS_X509_FMT_DER) < 0)
+        {
+            say("SSL: certificate %u cannot be parsed", i);
+            gnutls_x509_crt_deinit(cert);
+            continue;
+        }
+        if (gnutls_x509_crt_get_dn(cert, dn, &dnsize) != 0)
+            strcpy(dn, "?");
+        if (gnutls_x509_crt_get_issuer_dn(cert, idn, &idnsize) != 0)
+            strcpy(idn, "?");
+        cert_name_for_display(subject, sizeof(subject), dn, strlen(dn));
+        cert_name_for_display(issuer, sizeof(issuer), idn, strlen(idn));
+        cert_time_for_display(gnutls_x509_crt_get_activation_time(cert),
+                              from, sizeof(from));
+        cert_time_for_display(gnutls_x509_crt_get_expiration_time(cert),
+                              to, sizeof(to));
+        if (gnutls_x509_crt_get_fingerprint(cert, GNUTLS_DIG_SHA256, fp,
+                                            &fpsize) == 0)
+            cert_fingerprint_for_display(fp, fpsize, fphex, sizeof(fphex));
+        else
+            strcpy(fphex, "?");
+        say_cert_details((int) i, subject, issuer, from, to, fphex);
+        if (i == 0) {
+            char names[1024], name[256];
+            int seq, type;
+
+            names[0] = '\0';
+            for (seq = 0; seq < 64; seq++) {
+                size_t namesize = sizeof(name) - 1;
+                char shown[256];
+
+                type = gnutls_x509_crt_get_subject_alt_name(cert, seq, name,
+                                                            &namesize, NULL);
+                if (type == GNUTLS_E_SHORT_MEMORY_BUFFER)
+                    continue;
+                if (type < 0)
+                    break;
+                if (type == GNUTLS_SAN_DNSNAME) {
+                    name[namesize] = '\0';
+                    cert_name_for_display(shown, sizeof(shown), name,
+                                          strlen(name));
+                    cert_names_append(names, sizeof(names), "DNS:", shown);
+                } else if (type == GNUTLS_SAN_IPADDRESS &&
+                           (namesize == 4 || namesize == 16)) {
+                    char ip[INET6_ADDRSTRLEN];
+
+                    if (inet_ntop(namesize == 4 ? AF_INET : AF_INET6, name,
+                                  ip, sizeof(ip)))
+                        cert_names_append(names, sizeof(names), "IP:", ip);
+                }
+            }
+            say_cert_names(names,
+                           gnutls_x509_crt_check_hostname(cert, servername) != 0,
+                           servername,
+                           tls_name_is_dns(servername) ? servername : NULL);
+        }
+        gnutls_x509_crt_deinit(cert);
+    }
+}
+#elif defined(HAVE_OPENSSL)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+static void
+cert_name_x509_for_display(const X509_NAME *name, char *dst, size_t dstsize)
+#else
+static void
+cert_name_x509_for_display(X509_NAME *name, char *dst, size_t dstsize)
+#endif
+{
+    char buf[512];
+
+    if (name && X509_NAME_oneline(name, buf, sizeof(buf)))
+        cert_name_for_display(dst, dstsize, buf, strlen(buf));
+    else
+        snprintf(dst, dstsize, "?");
+}
+
+static void
+cert_time_for_display(const ASN1_TIME *t, char *dst, size_t dstsize)
+{
+    BIO *bio = BIO_new(BIO_s_mem());
+    int n = 0;
+
+    if (bio && t && ASN1_TIME_print(bio, (ASN1_TIME *) t) > 0)
+        n = BIO_read(bio, dst, (int) dstsize - 1);
+    if (n > 0)
+        dst[n] = '\0';
+    else
+        snprintf(dst, dstsize, "?");
+    if (bio)
+        BIO_free(bio);
+}
+
+static int peer_cert_matches_name(X509 *cert, const char *name);
+
+static void
+say_peer_cert_chain(SSL *ssl, const char *servername)
+{
+    STACK_OF(X509) *chain = SSL_get_peer_cert_chain(ssl);
+    int i, numcerts = chain ? sk_X509_num(chain) : 0;
+    long result = SSL_get_verify_result(ssl);
+
+    if (numcerts == 0)
+        say("SSL: no server certificate available");
+    for (i = 0; i < numcerts; i++)
+    {
+        X509 *cert = sk_X509_value(chain, i);
+        char subject[512], issuer[512], from[64], to[64], fphex[128];
+        unsigned char md[EVP_MAX_MD_SIZE];
+        unsigned int mdlen = 0;
+
+        cert_name_x509_for_display(X509_get_subject_name(cert),
+                                   subject, sizeof(subject));
+        cert_name_x509_for_display(X509_get_issuer_name(cert),
+                                   issuer, sizeof(issuer));
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+        cert_time_for_display(X509_get0_notBefore(cert), from, sizeof(from));
+        cert_time_for_display(X509_get0_notAfter(cert), to, sizeof(to));
+#else
+        cert_time_for_display(X509_get_notBefore(cert), from, sizeof(from));
+        cert_time_for_display(X509_get_notAfter(cert), to, sizeof(to));
+#endif
+        if (X509_digest(cert, EVP_sha256(), md, &mdlen))
+            cert_fingerprint_for_display(md, mdlen, fphex, sizeof(fphex));
+        else
+            strcpy(fphex, "?");
+        say_cert_details(i, subject, issuer, from, to, fphex);
+        if (i == 0) {
+            char names[1024];
+            GENERAL_NAMES *gens = X509_get_ext_d2i(cert, NID_subject_alt_name,
+                                                   NULL, NULL);
+            int j, numnames = gens ? sk_GENERAL_NAME_num(gens) : 0;
+
+            names[0] = '\0';
+            for (j = 0; j < numnames; j++) {
+                const GENERAL_NAME *gen = sk_GENERAL_NAME_value(gens, j);
+
+                if (gen->type == GEN_DNS) {
+                    char shown[256];
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                    const char *data = (const char *) ASN1_STRING_get0_data(gen->d.dNSName);
+#else
+                    const char *data = (const char *) ASN1_STRING_data(gen->d.dNSName);
+#endif
+                    cert_name_for_display(shown, sizeof(shown), data,
+                                          (size_t) ASN1_STRING_length(gen->d.dNSName));
+                    cert_names_append(names, sizeof(names), "DNS:", shown);
+                } else if (gen->type == GEN_IPADD) {
+                    char ip[INET6_ADDRSTRLEN];
+                    int iplen = ASN1_STRING_length(gen->d.iPAddress);
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                    const unsigned char *ipdata = ASN1_STRING_get0_data(gen->d.iPAddress);
+#else
+                    const unsigned char *ipdata = ASN1_STRING_data(gen->d.iPAddress);
+#endif
+
+                    if ((iplen == 4 || iplen == 16) &&
+                        inet_ntop(iplen == 4 ? AF_INET : AF_INET6, ipdata,
+                                  ip, sizeof(ip)))
+                        cert_names_append(names, sizeof(names), "IP:", ip);
+                }
+            }
+            if (gens)
+                GENERAL_NAMES_free(gens);
+            say_cert_names(names, peer_cert_matches_name(cert, servername),
+                           servername,
+                           tls_name_is_dns(servername) ? servername : NULL);
+        }
+    }
+    say("SSL: certificate verification: %s",
+        X509_verify_cert_error_string(result));
+}
+#endif
+
 /* Verify certificate validity with GnuTLS, return non-zero if not valid */
 #if defined(HAVE_SSL)
 #define SZCERTCHK(status, flag, string) \
@@ -1748,19 +2059,24 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
         const gnutls_datum_t *certlist;
         unsigned int numcerts;
 
+        /* a certificate that cannot be examined cannot be matched
+         * against the server name: fail closed */
         if ((err = gnutls_x509_crt_init(&cert)) < 0) {
             say("Error initializing certificate: %s", gnutls_strerror(err));
-            goto done;
+            SZCERTCHK(1, 1, "cannot examine the server certificate")
+            return(1);
         }
         if ((certlist = gnutls_certificate_get_peers(session, &numcerts)) == NULL) {
             say("Certificate not found");
             gnutls_x509_crt_deinit(cert);
-            goto done;
+            SZCERTCHK(1, 1, "no server certificate")
+            return(1);
         }
         if ((err = gnutls_x509_crt_import(cert, certlist, GNUTLS_X509_FMT_DER)) < 0) {
             say("Error parsing certificate: %s", gnutls_strerror(err));
             gnutls_x509_crt_deinit(cert);
-            goto done;
+            SZCERTCHK(1, 1, "cannot parse the server certificate")
+            return(1);
         }
         if (!gnutls_x509_crt_check_hostname(cert, servername)) {
             char tmpbuf[mybufsize];
@@ -1768,21 +2084,39 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
             size_t cnsize = sizeof(cn);
             char *cnstr = "";
 
-            if (gnutls_x509_crt_get_issuer_dn(cert, cn, &cnsize) == 0) {
-                /* extract common name for printing */
-                cnstr = strstr(cn, "CN=");
-                if (cnstr) { cnstr++; cnstr++; cnstr++; }
+            /* report the SUBJECT DN (was: the issuer DN, which
+             * is normally the CA and can never match the server name).
+             * The CN is display aid only; matching itself is done by
+             * gnutls_x509_crt_check_hostname(), which is SAN-aware. */
+            if (gnutls_x509_crt_get_dn(cert, dn, &dnsize) == 0) {
+                cnstr = strstr(dn, "CN=");
+                if (cnstr) {
+                    cnstr += 3;
+                    /* cut at the next RDN separator */
+                    {
+                        char *comma = strchr(cnstr, ',');
+                        if (comma)
+                            *comma = '\0';
+                    }
+                }
+            }
+            if (cnstr && *cnstr) {
+                char shown[256];
+
+                cert_name_for_display(shown, sizeof(shown), cnstr, strlen(cnstr));
+                snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", shown);
             }
             if (*cnstr)
                 snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cnstr);
             else
-                strncpy(tmpbuf, "common name does not match", sizeof(tmpbuf));
+                strncpy(tmpbuf, "certificate name does not match", sizeof(tmpbuf));
 
             err = 1;
             SZCERTCHK(err, err, tmpbuf);
             gnutls_x509_crt_deinit(cert);
             return(1);
         }
+        gnutls_x509_crt_deinit(cert);
     }
 
 done:
@@ -1795,6 +2129,15 @@ done:
 
 /* Verify certificate validity with OpenSSL, return non-zero if not valid */
 #if defined(HAVE_OPENSSL)
+/* OpenSSL reports a single X509_V_ERR_* code from
+ * SSL_get_verify_result() (unlike GnuTLS, whose certstatus is a
+ * bit-flag set), so equality is the correct test here - a bitwise
+ * '&' would produce false positives on these codes.  Codes not
+ * listed below therefore slip past the friendly messages, but the
+ * trailing certstatus != X509_V_OK check still fails closed and
+ * appends OpenSSL's own error string as a fallback, so the caller's
+ * rejection message is never just "N/A".  (Message quality only -
+ * the verdict was already fail closed.) */
 #define SZCERTCHK(status, flag, string) \
         if (status == flag) { \
             if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) \
@@ -1802,6 +2145,47 @@ done:
             if (errorstr && *errorstr) malloc_strcat(errorstr, ", "); \
             malloc_strcat(errorstr, string); \
         }
+/* RFC 6125-style peer certificate name matching.
+ *
+ * IP literals are matched against the certificate's iPAddress SAN
+ * entries (X509_check_ip()); hostnames are matched against the
+ * dNSName SAN entries with X509_check_host(), which falls back to the
+ * subject CN only when the certificate carries no dNSName SANs.  The
+ * NO_PARTIAL_WILDCARDS flag keeps wildcard matching RFC 6125-strict:
+ * "*.example.com" matches "foo.example.com" but neither "example.com"
+ * itself nor "foo.bar.example.com".
+ *
+ * wild_match() must never be used here: it is ScrollZ's pattern and
+ * regex matcher, so a certificate CN of "*" would match every server
+ * and metacharacters in a peer-controlled CN would steer the match
+ *).  Returns 0 (fail closed) for a missing
+ * certificate, a missing name, or any name the certificate does not
+ * cover.
+ */
+static int
+peer_cert_matches_name(X509 *cert, const char *name)
+{
+    struct in_addr v4;
+    struct in6_addr v6;
+
+#if defined(X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS)
+    const int flags = X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS;
+#else
+    const int flags = 0;
+#endif
+
+    if (!cert || !name || !*name)
+        return 0;
+
+    if (inet_pton(AF_INET, name, &v4) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v4,
+                             sizeof(v4), 0) == 1;
+    if (inet_pton(AF_INET6, name, &v6) == 1)
+        return X509_check_ip(cert, (const unsigned char *) &v6,
+                             sizeof(v6), 0) == 1;
+    return X509_check_host(cert, name, strlen(name), flags, NULL) == 1;
+}
+
 int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char **errorstr)
 {
     SZCERTCHK(certstatus, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY, "certificate's issuer is not known")
@@ -1810,22 +2194,74 @@ int CheckCertValidityOpenSSL(char *servername, int certstatus, X509 *cert, char 
     SZCERTCHK(certstatus, X509_V_ERR_CERT_NOT_YET_VALID, "certificate is not yet active")
     SZCERTCHK(certstatus, X509_V_ERR_CERT_HAS_EXPIRED, "certificate has expired")
 
-    if (cert) {
-        char cn[mybufsize];
-        X509_NAME *xname = X509_get_subject_name(cert);
+    if (cert && !peer_cert_matches_name(cert, servername)) {
+        char tmpbuf[mybufsize];
+        char cn[256];
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+        const X509_NAME *xname;
+#else
+        X509_NAME *xname;
+#endif
+        int idx = -1;
 
-        X509_NAME_get_text_by_NID(xname, NID_commonName, cn, sizeof(cn));
-        if (!wild_match(cn, servername)) {
-            char tmpbuf[mybufsize];
+        cn[0] = '\0';
+        xname = X509_get_subject_name(cert);
+        /* Display aid only - never use the CN for matching (see
+         * peer_cert_matches_name() above).  Guard the extraction
+         * against failure and truncation. */
+        if (xname)
+            idx = X509_NAME_get_index_by_NID(xname, NID_commonName, -1);
+        if (idx >= 0) {
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            const X509_NAME_ENTRY *ent = X509_NAME_get_entry(xname, idx);
+            const ASN1_STRING *as = ent ? X509_NAME_ENTRY_get_data(ent) : NULL;
+#else
+            X509_NAME_ENTRY *ent = X509_NAME_get_entry(xname, idx);
+            ASN1_STRING *as = ent ? X509_NAME_ENTRY_get_data(ent) : NULL;
+#endif
 
-            snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cn);
-            SZCERTCHK(1, 1, tmpbuf);
-            return(1);
+            if (as)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+                cert_name_for_display(cn, sizeof(cn),
+                                      (const char *) ASN1_STRING_get0_data(as),
+                                      (size_t) ASN1_STRING_length(as));
+#else
+                cert_name_for_display(cn, sizeof(cn),
+                                      (const char *) ASN1_STRING_data(as),
+                                      (size_t) ASN1_STRING_length(as));
+#endif
         }
+        if (cn[0]) {
+            snprintf(tmpbuf, sizeof(tmpbuf),
+                     "common name %s does not match", cn);
+        } else {
+            strncpy(tmpbuf, "certificate name does not match",
+                    sizeof(tmpbuf));
+        }
+        SZCERTCHK(1, 1, tmpbuf);
+        return(1);
     }
 
-    if (certstatus != X509_V_OK)
+    if (certstatus != X509_V_OK) {
+        /* fail closed for every non-OK code, including
+         * combined/unlisted ones (the SZCERTCHK rows above only
+         * cover the common single codes).  Give the user something
+         * specific instead of the generic "N/A" when verification
+         * is ON, and a warning when it is OFF - matching what the
+         * listed codes above do.  Message quality only: the verdict
+         * (return 1 = not valid) is unchanged; the caller still
+         * decides whether to disconnect based on
+         * SSL_VERIFY_CERTIFICATE. */
+        if (errorstr && !*errorstr) {
+            if (!get_int_var(SSL_VERIFY_CERTIFICATE_VAR))
+                say("Certificate for %s is not valid: %s",
+                    servername,
+                    X509_verify_cert_error_string(certstatus));
+            malloc_strcat(errorstr,
+                          (char *) X509_verify_cert_error_string(certstatus));
+        }
         return(1);
+    }
 
     return(0);
 }
@@ -1934,25 +2370,6 @@ ws_attach_ssl(int server)
 #define SZ_GNUTLS_PRIORITY "NORMAL:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1"
 #endif
 
-#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
-/*
- * Server Name Indication: virtual-hosting TLS front ends (and most
- * WebSocket gateways) pick the certificate by SNI, so without it the
- * name check against the presented certificate fails.  IP literals are
- * not valid SNI host names (RFC 6066).
- */
-static int
-tls_name_is_dns(const char *name)
-{
-	struct in_addr v4;
-	struct in6_addr v6;
-
-	return name && *name && *name != '/' &&
-	       inet_pton(AF_INET, name, &v4) != 1 &&
-	       inet_pton(AF_INET6, name, &v6) != 1;
-}
-#endif
-
 static	void
 login_to_server(int server)
 {
@@ -2014,78 +2431,298 @@ login_to_server(int server)
 #if defined(HAVE_SSL)
             gnutls_certificate_allocate_credentials(&server_list[server].xcred);
 
+            /* Parity with the OpenSSL backend, which calls
+             * SSL_CTX_set_default_verify_paths() unconditionally: load
+             * the system trust store (via p11-kit on most distros) so
+             * verification works out of the box.  Without this the
+             * anchor list was empty unless SSL_CA_FILE was set, and
+             * every peer certificate failed with GNUTLS_CERT_INVALID /
+             * GNUTLS_CERT_SIGNER_NOT_FOUND.  A failure here is only a
+             * warning: a distro GnuTLS built without system-trust
+             * support still works if SSL_CA_FILE is configured.
+             *
+             * NOTE: gnutls_certificate_set_x509_*() return the number
+             * of certificates processed on success (possibly 0 if the
+             * source held none) and only a *negative* code on error -
+             * comparing against GNUTLS_E_SUCCESS would treat every
+             * successful load as a failure. */
+            err = gnutls_certificate_set_x509_system_trust(server_list[server].xcred);
+            if (err < 0)
+                say("SSL: warning: cannot load system trust store: %s",
+                    gnutls_strerror(err));
+
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
-                                                       cafile,
-                                                       GNUTLS_X509_FMT_PEM);
+                err = gnutls_certificate_set_x509_trust_file(server_list[server].xcred,
+                                                            cafile,
+                                                            GNUTLS_X509_FMT_PEM);
+                if (err <= 0) {
+                    /* fail closed - the configured CA bundle
+                     * could not be loaded (negative = load error, 0 =
+                     * the file contained no certificates), so the peer
+                     * certificate cannot be verified against it.
+                     * Previously the return value was ignored and the
+                     * connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        gnutls_strerror(err));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        gnutls_certificate_free_credentials(server_list[server].xcred);
+                        server_list[server].xcred = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             gnutls_init(&server_list[server].session, GNUTLS_CLIENT);
-            gnutls_set_default_priority(server_list[server].session);
+            if (tls_name_is_dns(server_list[server].name))
+                gnutls_server_name_set(server_list[server].session,
+                                       GNUTLS_NAME_DNS,
+                                       server_list[server].name,
+                                       strlen(server_list[server].name));
 
+            /* Priority selection: honour the user's SSL_PRIORITY_STRING
+             * if set (falling back to the GnuTLS default if it fails to
+             * parse).  If unset, default to the post-quantum priority
+             * string below, silently falling back to the GnuTLS default
+             * when it cannot be parsed.
+             *
+             * Post-quantum posture (updated
+             * 2026-12-13 - PQ is now the out-of-the-box default where
+             * the backend supports it):
+             *   - Default (unset) SSL_PRIORITY_STRING tries
+             *     "NORMAL:-VERS-SSL3.0:-VERS-TLS1.0:-VERS-TLS1.1:
+             *     +GROUP-X25519-MLKEM768": GnuTLS's modern
+             *     baseline (TLS 1.3/1.2 only; no ANON/EXP/NULL/RC4/
+             *     3DES/MD5 suites) plus the X25519-MLKEM768 hybrid
+             *     key-exchange group.  If the parse fails - i.e. this
+             *     libgnutls was built without leancrypto and has no
+             *     hybrid ML-KEM groups - we fall back to the plain
+             *     GnuTLS default priority with no message, since that
+             *     is an expected configuration, not a user error.
+             *   - PQ KX depends on how libgnutls was built.  GnuTLS
+             *     >= 3.8.9 configured with --with-leancrypto exposes
+             *     hybrid ML-KEM groups (GROUP-X25519-MLKEM768,
+             *     GROUP-SECP256R1-MLKEM768, GROUP-SECP384R1-MLKEM1024
+             *     and friends); GnuTLS builds *without* leancrypto
+             *     (e.g. typical distro packages) have no PQ KX at all
+             *     - their ML-DSA support covers PQ signatures only
+             *     (measured 2026-12-12 against a distro 3.8.12: an
+             *     OpenSSL 3.5.5 server offering X25519MLKEM768
+             *     negotiated classical ECDHE-SECP256R1).  On such a
+             *     build this code degrades to the classical default.
+             *   - A bare GROUP-... token at the start of a GnuTLS
+             *     priority string is a syntax error - the +GROUP-
+             *     form is required.
+             *   - The OpenSSL backend already matches this posture:
+             *     OpenSSL >= 3.5 enables the X25519MLKEM768 hybrid by
+             *     default (see the OpenSSL block below).
+             * Negotiated results remain visible via the
+             * "SSL: connected ... (group ...)" line after the
+             * handshake (see doc/ScrollZ.doc section 8.5). */
             priority = get_string_var(SSL_PRIORITY_STRING_VAR);
             if (priority && *priority) {
                 const char *errpos;
 
                 err = gnutls_priority_set_direct(server_list[server].session,
                                                  priority, &errpos);
-                if (err != GNUTLS_E_SUCCESS) say("Error setting priority");
+                if (err != GNUTLS_E_SUCCESS) {
+                    say("Error setting SSL priority string, using default: %s",
+                        gnutls_strerror(err));
+                    gnutls_priority_set_direct(server_list[server].session,
+                                               SZ_GNUTLS_PRIORITY, NULL);
+                }
+            } else if (gnutls_priority_set_direct(server_list[server].session,
+                        SZ_GNUTLS_PRIORITY ":+GROUP-X25519-MLKEM768", NULL)
+                       != GNUTLS_E_SUCCESS) {
+                /* libgnutls has no hybrid ML-KEM group (no leancrypto):
+                 * expected, fall back to the classical default. */
+                gnutls_priority_set_direct(server_list[server].session,
+                                           SZ_GNUTLS_PRIORITY, NULL);
             }
 
             gnutls_credentials_set(server_list[server].session, GNUTLS_CRD_CERTIFICATE,
                                    server_list[server].xcred);
             gnutls_transport_set_ptr(server_list[server].session,
                                      (gnutls_transport_ptr_t) (long) server_list[server].read);
-            gnutls_handshake(server_list[server].session);
+            err = gnutls_handshake(server_list[server].session);
+            if (err != GNUTLS_E_SUCCESS) {
+                say("SSL handshake failed with %s: %s", server_list[server].name,
+                    gnutls_strerror(err));
+                gnutls_deinit(server_list[server].session);
+                gnutls_certificate_free_credentials(server_list[server].xcred);
+                server_list[server].session = NULL;
+                server_list[server].xcred = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
+            say_peer_cert_chain(server_list[server].session,
+                                server_list[server].name);
             err = gnutls_certificate_verify_peers2(server_list[server].session,
                                                    &certstatus);
-            if (err == GNUTLS_E_SUCCESS) {
-                if (CheckCertValidityGnuTLS(server_list[server].name,
-                                           certstatus,
-                                           server_list[server].session,
-                                           &errorstr)) {
-                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
-                        close_server(server, empty_string);
-                        say("Connection closed from %s: %s",
-                            server_list[server].name,
-                            errorstr ? errorstr : "N/A");
-                        new_free(&errorstr);
-                        return;
-                    }
+            if (err != GNUTLS_E_SUCCESS) {
+                /* fail closed - a failed verification call (e.g.
+                 * the server presented no certificate at all) counts as a
+                 * verification failure.  Previously this was silently
+                 * skipped (fail open). */
+                say("SSL: certificate verification failed with %s: %s",
+                    server_list[server].name, gnutls_strerror(err));
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                        server_list[server].name);
+                    close_server(server, empty_string);
+                    return;
+                }
+            } else if (CheckCertValidityGnuTLS(server_list[server].name,
+                                              certstatus,
+                                              server_list[server].session,
+                                              &errorstr)) {
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    close_server(server, empty_string);
+                    say("Connection closed from %s: %s",
+                        server_list[server].name,
+                        errorstr ? errorstr : "N/A");
+                    new_free(&errorstr);
+                    return;
                 }
                 new_free(&errorstr);
+            } else {
+                new_free(&errorstr);
+            }
+
+            /* Report the negotiated TLS parameters - in particular the
+             * key exchange group - so the user can see what was actually
+             * used, e.g. whether the default post-quantum hybrid group
+             * (X25519-MLKEM768, see the priority-selection note above)
+             * was negotiated, or a classical group (server without PQ
+             * support, or a libgnutls built without leancrypto).  One
+             * line per connection, mirroring the notice UnrealIRCd
+             * sends server-side (src/modules/nick.c). */
+            {
+                const char *grp = gnutls_group_get_name(
+                                      gnutls_group_get(server_list[server].session));
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    gnutls_protocol_get_name(
+                        gnutls_protocol_get_version(server_list[server].session)),
+                    grp ? grp : "?");
             }
 #elif defined(HAVE_OPENSSL)
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            OPENSSL_init_ssl(OPENSSL_INIT_SSL_DEFAULT, NULL);
+#else
             SSLeay_add_ssl_algorithms();
             SSL_load_error_strings();
+#endif
+#if OPENSSL_VERSION_NUMBER >= 0x10100000L
+            server_list[server].ctx = SSL_CTX_new(TLS_client_method());
+#else
             server_list[server].ctx = SSL_CTX_new(SSLv23_client_method());
+#endif
             CHK_NULL(server_list[server].ctx);
+
+            /* Enforce minimum TLS 1.2 */
+#if OPENSSL_VERSION_NUMBER >= 0x10101000L
+            SSL_CTX_set_min_proto_version(server_list[server].ctx, TLS1_2_VERSION);
+#elif OPENSSL_VERSION_NUMBER >= 0x10000000L
+            SSL_CTX_set_options(server_list[server].ctx, SSL_OP_NO_SSLv2 | SSL_OP_NO_SSLv3 | SSL_OP_NO_TLSv1 | SSL_OP_NO_TLSv1_1);
+#endif
+
+            /* Post-quantum posture: no group
+             * list is set on purpose.  OpenSSL >= 3.5 negotiates the
+             * hybrid X25519MLKEM768 group (ML-KEM-768 + X25519,
+             * RFC 9794) by default for TLS 1.3 - verified against
+             * OpenSSL 3.5.5 by tools/pq-tls-test.py.  TLS 1.2 remains
+             * classical ECDHE: post-quantum key exchange is TLS 1.3-only
+             * in TLS, an inherent limitation.  If a future OpenSSL ever
+             * changes the default, add an explicit
+             * SSL_CTX_set1_groups_list() policy here (PQ group first). */
+
             server_list[server].ssl_fd = SSL_new(server_list[server].ctx);
             CHK_NULL(server_list[server].ssl_fd);
+            if (tls_name_is_dns(server_list[server].name))
+                SSL_set_tlsext_host_name(server_list[server].ssl_fd,
+                                         server_list[server].name);
 
+            /* Use SSL_VERIFY_NONE so that SSL_connect() succeeds even with
+             * self-signed certs (common for IRC bouncers like ZNC).
+             * Certificate verification is done manually below, controlled
+             * by the SSL_VERIFY_CERTIFICATE setting (default: enabled). */
             SSL_CTX_set_verify(server_list[server].ctx, SSL_VERIFY_NONE, NULL);
             SSL_CTX_set_default_verify_paths(server_list[server].ctx);
             cafile = get_string_var(SSL_CA_FILE_VAR);
             if (cafile && *cafile) {
-                SSL_CTX_load_verify_locations(server_list[server].ctx,
-                                              cafile,
-                                              NULL);
+                if (!SSL_CTX_load_verify_locations(server_list[server].ctx,
+                                                   cafile,
+                                                   NULL)) {
+                    /* fail closed - the configured CA bundle
+                     * could not be loaded, so the peer certificate cannot
+                     * be verified against it.  Previously the return value
+                     * was ignored and the connection proceeded. */
+                    say("SSL: cannot load CA file %s: %s", cafile,
+                        ERR_error_string(ERR_get_error(), NULL));
+                    if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        say("SSL: rejecting %s - SSL_VERIFY_CERTIFICATE is ON",
+                            server_list[server].name);
+                        SSL_free(server_list[server].ssl_fd);
+                        server_list[server].ssl_fd = NULL;
+                        SSL_CTX_free(server_list[server].ctx);
+                        server_list[server].ctx = NULL;
+                        close_server(server, empty_string);
+                        return;
+                    }
+                }
             }
 
             SSL_set_fd(server_list[server].ssl_fd, server_list[server].read);
             err = SSL_connect(server_list[server].ssl_fd);
-            CHK_SSL(err);
+            if (err <= 0) {
+                int ssl_err = SSL_get_error(server_list[server].ssl_fd, err);
+                say("SSL connect failed with %s (error %d)",
+                    server_list[server].name, ssl_err);
+                SSL_free(server_list[server].ssl_fd);
+                server_list[server].ssl_fd = NULL;
+                SSL_CTX_free(server_list[server].ctx);
+                server_list[server].ctx = NULL;
+                close_server(server, empty_string);
+                return;
+            }
 
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            cert = SSL_get1_peer_certificate(server_list[server].ssl_fd);
+#else
             cert = SSL_get_peer_certificate(server_list[server].ssl_fd);
-            if (cert) {
+#endif
+            if (!cert) {
+                /* fail closed - a missing peer certificate is a
+                 * hard failure when verification is enabled.  Previously
+                 * the whole check was skipped for a NULL cert (fail open). */
+                if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                    say("SSL: %s presented no certificate - rejecting "
+                        "(SSL_VERIFY_CERTIFICATE is ON)",
+                        server_list[server].name);
+                    SSL_free(server_list[server].ssl_fd);
+                    server_list[server].ssl_fd = NULL;
+                    SSL_CTX_free(server_list[server].ctx);
+                    server_list[server].ctx = NULL;
+                    close_server(server, empty_string);
+                    return;
+                }
+                say("SSL: %s presented no certificate",
+                    server_list[server].name);
+            } else {
                 certstatus = SSL_get_verify_result(server_list[server].ssl_fd);
+                say_peer_cert_chain(server_list[server].ssl_fd,
+                                    server_list[server].name);
                 if (CheckCertValidityOpenSSL(server_list[server].name,
                                              certstatus,
                                              cert,
                                              &errorstr)) {
                     if (get_int_var(SSL_VERIFY_CERTIFICATE_VAR)) {
+                        X509_free(cert);
                         close_server(server, empty_string);
                         say("Connection closed from %s: %s",
                             server_list[server].name,
@@ -2095,7 +2732,29 @@ login_to_server(int server)
                     }
                 }
                 new_free(&errorstr);
+                X509_free(cert);
             }
+
+            /* Report the negotiated TLS parameters (GnuTLS counterpart
+             * above).  SSL_get_negotiated_group()/SSL_group_to_name()
+             * are OpenSSL 3.0+; hybrid PQ group names such as
+             * X25519MLKEM768 are dynamically allocated NIDs, so the
+             * name lookup must go through SSL_group_to_name(). */
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+            {
+                int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+                const char *grp = gnid ?
+                    SSL_group_to_name(server_list[server].ssl_fd, gnid) : NULL;
+                say("SSL: connected to %s with %s (group %s)",
+                    server_list[server].name,
+                    SSL_get_version(server_list[server].ssl_fd),
+                    grp ? grp : "?");
+            }
+#else
+            say("SSL: connected to %s with %s",
+                server_list[server].name,
+                SSL_get_version(server_list[server].ssl_fd));
+#endif
 #endif
 
             server_list[server].flags &= ~SSL_CONNECT;
@@ -3461,4 +4120,69 @@ find_server_group_name(int number)
 		if (g->number == number)
 			return g->name;
 	return empty_string;
+}
+
+/* Report the TLS parameters negotiated for a server connection, so that
+ * /SZINFO can tell the user whether the connection is protected by
+ * post-quantum key exchange.  Prints one or more lines via say().
+ * Does nothing meaningful when the server is not an SSL connection. */
+void ScrollZInfoSSL(int server)
+{
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+    if (!CheckServer(server))
+        return;	/* not connected: /SZINFO shows no connection lines */
+    if (!server_list[server].enable_ssl)
+    {
+        say("SSL: not in use for this connection");
+        return;
+    }
+#if defined(HAVE_SSL)
+    if (!server_list[server].session)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = gnutls_group_get_name(
+                              gnutls_group_get(server_list[server].session));
+        const char *cs = gnutls_ciphersuite_get(server_list[server].session);
+        int pq = grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"));
+
+        say("SSL: %s, cipher suite %s",
+            gnutls_protocol_get_name(
+                gnutls_protocol_get_version(server_list[server].session)),
+            cs ? cs : "?");
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            pq ? "post-quantum hybrid (ML-KEM)"
+               : "classical (no post-quantum key exchange)");
+        say_peer_cert_chain(server_list[server].session,
+                            server_list[server].name);
+    }
+#elif defined(HAVE_OPENSSL)
+    if (!server_list[server].ssl_fd)
+    {
+        say("SSL: enabled but no active TLS session");
+        return;
+    }
+    {
+        const char *grp = NULL;
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        int gnid = SSL_get_negotiated_group(server_list[server].ssl_fd);
+        if (gnid)
+            grp = SSL_group_to_name(server_list[server].ssl_fd, gnid);
+#endif
+        say("SSL: %s, cipher suite %s",
+            SSL_get_version(server_list[server].ssl_fd),
+            SSL_get_cipher(server_list[server].ssl_fd));
+#if OPENSSL_VERSION_NUMBER >= 0x30000000L
+        say("SSL: key exchange group %s - %s", grp ? grp : "?",
+            grp && (strstr(grp, "MLKEM") || strstr(grp, "ML-KEM"))
+                ? "post-quantum hybrid (ML-KEM)"
+                : "classical (no post-quantum key exchange)");
+#endif
+        say_peer_cert_chain(server_list[server].ssl_fd,
+                            server_list[server].name);
+    }
+#endif
+#endif
 }

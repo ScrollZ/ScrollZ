@@ -5,12 +5,17 @@
 
 #if defined(HAVE_SSL)
 #include <gnutls/gnutls.h>
+#include <gnutls/x509.h>
 #elif defined(HAVE_OPENSSL)
 #include <openssl/crypto.h>
 #include <openssl/x509.h>
+/* X509_check_host()/X509_check_ip() and the
+ * X509_CHECK_FLAG_* constants live in x509v3.h. */
+#include <openssl/x509v3.h>
 #include <openssl/pem.h>
 #include <openssl/ssl.h>
 #include <openssl/err.h>
+#include <openssl/opensslv.h>
 #endif
 
 #ifndef TRUE

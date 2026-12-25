@@ -385,7 +385,13 @@ int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
                 c = gnutls_record_recv(*session,
                                        io_rec[des]->buffer + io_rec[des]->write_pos,
                                        IO_BUFFER_SIZE - io_rec[des]->write_pos);
-                doselect = 0;
+                /* GNUTLS_E_AGAIN / GNUTLS_E_INTERRUPTED are GnuTLS retry
+                 * conditions, not errors: the bytes that were readable did
+                 * not contain a complete decryptable record.  Leave
+                 * doselect set so we fall through to select() instead of
+                 * treating this as end-of-connection. */
+                if (c != GNUTLS_E_AGAIN && c != GNUTLS_E_INTERRUPTED)
+                    doselect = 0;
             }
 #elif defined(HAVE_OPENSSL)
             doselect = 1;
@@ -418,6 +424,13 @@ int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
                         c = gnutls_record_recv(*session,
                                 io_rec[des]->buffer + io_rec[des]->write_pos,
                                 IO_BUFFER_SIZE - io_rec[des]->write_pos);
+                        if (c == GNUTLS_E_AGAIN || c == GNUTLS_E_INTERRUPTED) {
+                            /* GnuTLS retry condition (see note above): loop
+                             * back to select().  GnuTLS has consumed whatever
+                             * was pending on the fd, so this cannot spin
+                             * unless more socket data keeps arriving. */
+                            continue;
+                        }
 #elif defined(HAVE_OPENSSL)
                         c = SSL_read(ssl_fd, io_rec[des]->buffer + io_rec[des]->write_pos,
                                 IO_BUFFER_SIZE-io_rec[des]->write_pos);

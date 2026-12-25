@@ -22,6 +22,39 @@ ScrollZ
       codes are handled per RFC 6455 (see doc/ScrollZ.doc section 8.4
       and HELP SERVER)
 
+    + TLS certificate verification hardening: verification is now
+      fail-closed on both the OpenSSL and GnuTLS backends (an
+      unverifiable certificate, or an unloadable SSL_CA_FILE bundle,
+      drops the connection instead of only warning), hostname
+      checking is RFC 6125-style (subjectAltName preferred, common
+      name as fallback), and SSL_CA_FILE is validated when set;
+      the server name is sent as SNI (TLS server_name extension) so
+      virtual-hosted servers and WebSocket gateways present the
+      right certificate
+
+    + post-quantum TLS posture: OpenSSL 3.5+ builds negotiate hybrid
+      X25519MLKEM768 key exchange by default in TLS 1.3; GnuTLS
+      builds compiled with leancrypto (GnuTLS >= 3.8.9) now enable
+      the X25519-MLKEM768 hybrid group by default as well (silent
+      fallback to the classical default on builds without
+      leancrypto); the negotiated TLS version and key-exchange group
+      are reported on connect (see doc/ScrollZ.doc section 8.5)
+
+    + the certificate chain presented by an SSL server (subject,
+      issuer, validity period and SHA-256 fingerprint of every
+      certificate, plus the verification result) is shown when
+      connecting, so the certificate behind a 'self signed
+      certificate' rejection can be identified, and by /SZINFO;
+      the server certificate's alternative names, whether they cover
+      the requested server name and whether SNI was sent are shown
+      too, to explain why a certificate whose subject differs from
+      the server name is trusted
+
+    + DCC filename sanitisation and final-path validation for
+      incoming CDCC offers, so a malicious offer cannot write
+      outside the configured download directory (auto-get included;
+      see doc/ScrollZ.doc section 8.6)
+
     + WebSocket handshake strictness: the upgrade response must be
       an exact 'HTTP/1.1 101' status line; server names containing
       CR/LF or other control characters are rejected in /server,
