@@ -103,8 +103,13 @@ int DH1080_comp(char *MyPrivKey, char *HisPubKey)
     unsigned char SHA256digest[35], base64_tmp[160];
     mpz_t b_myPrivkey, b_HisPubkey, b_prime1080, b_theKey;
 
-    /* Verify base64 strings */
-    if ((strspn(MyPrivKey, B64ABC) != strlen(MyPrivKey)) || (strspn(HisPubKey, B64ABC) != strlen(HisPubKey)))
+    if (!MyPrivKey || !HisPubKey)
+        return 0;
+
+    /* Verify base64 strings and bound length to prevent stack buffer overflow in base64_tmp */
+    if ((strspn(MyPrivKey, B64ABC) != strlen(MyPrivKey)) || (strspn(HisPubKey, B64ABC) != strlen(HisPubKey)) ||
+        strlen(MyPrivKey) == 0 || strlen(HisPubKey) == 0 ||
+        strlen(MyPrivKey) > 181 || strlen(HisPubKey) > 181)
     {
         memset(MyPrivKey, 0x20, strlen(MyPrivKey));
         memset(HisPubKey, 0x20, strlen(HisPubKey));
@@ -118,10 +123,28 @@ int DH1080_comp(char *MyPrivKey, char *HisPubKey)
     mpz_init(b_HisPubkey);
     mpz_init(b_theKey);
 
-    len=b64toh(HisPubKey, base64_tmp);
+    len = b64toh(HisPubKey, (char *)base64_tmp);
+    if (len == 0 || len > sizeof(base64_tmp)) {
+        memset(MyPrivKey, 0x20, strlen(MyPrivKey));
+        memset(HisPubKey, 0x20, strlen(HisPubKey));
+        mpz_clear(b_prime1080);
+        mpz_clear(b_myPrivkey);
+        mpz_clear(b_HisPubkey);
+        mpz_clear(b_theKey);
+        return 0;
+    }
     mpz_import(b_HisPubkey, len, 1, 1, 0, 0, base64_tmp);
 
-    len=b64toh(MyPrivKey, base64_tmp);
+    len = b64toh(MyPrivKey, (char *)base64_tmp);
+    if (len == 0 || len > sizeof(base64_tmp)) {
+        memset(MyPrivKey, 0x20, strlen(MyPrivKey));
+        memset(HisPubKey, 0x20, strlen(HisPubKey));
+        mpz_clear(b_prime1080);
+        mpz_clear(b_myPrivkey);
+        mpz_clear(b_HisPubkey);
+        mpz_clear(b_theKey);
+        return 0;
+    }
     mpz_import(b_myPrivkey, len, 1, 1, 0, 0, base64_tmp);
     memset(MyPrivKey, 0x20, strlen(MyPrivKey));
 
@@ -130,7 +153,7 @@ int DH1080_comp(char *MyPrivKey, char *HisPubKey)
 
     mpz_export(base64_tmp, &len, 1, 1, 0, 0, b_theKey);
     SHA256_memory(base64_tmp, len, SHA256digest);
-    htob64(SHA256digest, HisPubKey, 32);
+    htob64((char *)SHA256digest, HisPubKey, 32);
 
     ZeroMemory(base64_tmp, sizeof(base64_tmp));
     ZeroMemory(SHA256digest, sizeof(SHA256digest));

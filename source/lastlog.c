@@ -223,14 +223,16 @@ remove_from_lastlog(Window *window)
 void
 set_lastlog_size(int size)
 {
-	int	i,
-		diff;
+	Window	*tmp;
+	int	flag = 1;
 
-	if (curr_scr_win->lastlog_size > size)
+	if (size < 0)
+		size = 0;
+
+	while ((tmp = traverse_all_windows(&flag)) != NULL)
 	{
-		diff = curr_scr_win->lastlog_size - size;
-		for (i = 0; i < diff; i++)
-			remove_from_lastlog(curr_scr_win);
+		while (tmp->lastlog_size > size && tmp->lastlog_tail)
+			remove_from_lastlog(tmp);
 	}
 }
 
@@ -649,7 +651,12 @@ add_to_lastlog(Window *window, char *line)
 			if (window->lastlog_tail == (Lastlog *) 0)
 				window->lastlog_tail = window->lastlog_head;
 
-			if (window->lastlog_size++ == get_int_var(LASTLOG_VAR))
+			int max_size = get_int_var(LASTLOG_VAR);
+
+			if (max_size < 0)
+				max_size = 0;
+			window->lastlog_size++;
+			while (window->lastlog_size > max_size && window->lastlog_tail)
 				remove_from_lastlog(window);
                         Trace(SZ_TRACE_LASTLOG, "lastlog size %d, head %p, tail %p",
                               window->lastlog_size, window->lastlog_head,

@@ -72,7 +72,9 @@ int	underline = 1;
  * The following should synthesize MAXINT on any machine with an 8 bit
  * word.
  */
-#define	MAXINT (-1&~(1<<(sizeof(int)*8-1)))
+/* PATCHED (static analysis): 1<<(sizeof(int)*8-1) is UB when
+ * shifted into the sign bit; spell the largest positive int directly. */
+#define	MAXINT (0x7fffffff)
 
 Window	*invisible_list = (Window *) 0; /* list of hidden windows */
 char	*who_from = (char *) 0;		/* nick of person who's message
@@ -1841,7 +1843,7 @@ is_current_channel(char *channel, int server, int delete)
 			}
 		}
 	}
-	if (found && delete)
+	if (found && delete && server >= 0 && server < number_of_servers)
 	{
 		ChannelList	*chan;
                 char		*delete_channel;
@@ -2070,6 +2072,10 @@ window_set_server(int refnum, int server, int misc)
 	else
 	{
 		window = get_window_by_refnum((u_int)refnum);
+		/* PATCHED (static analysis): get_window_by_refnum()
+		 * can return NULL for a bad refnum; don't dereference blindly. */
+		if (!window)
+			return;
 		old_serv = window->server;
 	}
 
@@ -2161,10 +2167,10 @@ window_set_server(int refnum, int server, int misc)
 
 	if ((misc & WIN_TRANSFER) && (old_serv >= 0))
 		for (tmp = server_list[old_serv].chan_list; tmp; tmp = tmp->next)
-			if ((tmp->window == window) || (window->server_group && (tmp->window->server_group == window->server_group)))
+			if ((tmp->window == window) || (tmp->window && window->server_group && (tmp->window->server_group == window->server_group)))
 			{
 				/* Found a channel to be relocated -Sol */
-				if (tmp->window->sticky || (misc & WIN_FORCE))
+				if ((tmp->window && tmp->window->sticky) || (misc & WIN_FORCE))
 				{	/* This channel moves -Sol */
 					int	old = from_server;
 
@@ -2867,6 +2873,7 @@ windowcmd(char *command, char *args, char *subargs)
                         Trace(SZ_TRACE_WINDOW, "deleting window");
                         TraceWindowInfo(2, NULL);
 			delete_window(window);
+			window = curr_scr_win;
                         Trace(SZ_TRACE_WINDOW, "window deleted");
                         TraceWindowInfo(2, NULL);
                 }
@@ -3084,7 +3091,10 @@ windowcmd(char *command, char *args, char *subargs)
 		else if (strncmp("HIDE_OTHERS", cmd, len) == 0)
 			hide_other_windows();
 		else if (strncmp("KILL_OTHERS", cmd, len) == 0)
+		{
 			delete_other_windows();
+			window = curr_scr_win;
+		}
 		else if (strncmp("NOTIFY", cmd, len) == 0)
 		{
 			window->miscflags ^= WINDOW_NOTIFY;
@@ -3110,7 +3120,11 @@ windowcmd(char *command, char *args, char *subargs)
  				if ((key = strtok(0, ", ")) == 0)
  					key = empty_string;
 
-				if (is_bound(arg, window->server))
+				if (arg == NULL)
+				{
+					say("CHANNEL: You must specify a channel");
+				}
+				else if (is_bound(arg, window->server))
 				{
 					say("Channel %s is bound", arg);
 				}
@@ -3124,7 +3138,7 @@ windowcmd(char *command, char *args, char *subargs)
  						say("You are now talking to channel %s", arg);
  						set_channel_by_refnum(0, arg);
  					}
- 					else if (*arg == '0' && !*(args + 1))
+ 					else if (*arg == '0' && !*args)
  						set_channel_by_refnum(0, NULL);
  					else
  					{
@@ -3169,6 +3183,7 @@ windowcmd(char *command, char *args, char *subargs)
 		else if (strncmp("KILLSWAP", cmd, len) == 0)
 		{
 			window_kill_swap();
+			window = curr_scr_win;
 		}
 		else if (strncmp("LOGFILE", cmd, len) == 0)
 		{
@@ -3468,6 +3483,7 @@ void
 window_get_connected(Window *window, char *arg, int narg, char *args)
 {
 	int	i,
+		found,
 		port_num,
 		new_server_flags = WIN_TRANSFER;
 	char	*port,
@@ -3510,6 +3526,8 @@ window_get_connected(Window *window, char *arg, int narg, char *args)
 	}
 	else
 	{
+		if (narg < 0 || narg >= number_of_servers)
+			return;
 		i = narg;
 		port_num = server_list[i].port;
 		arg = server_list[i].name;
@@ -3544,8 +3562,12 @@ window_get_connected(Window *window, char *arg, int narg, char *args)
 		if (password && *password)
 			set_server_password(i, password);
 
-		if (((i = find_in_server_list(get_server_name(i), port_num, nick)) != -1) && is_server_connected(i))
-			new_server_flags &= ~WIN_TRANSFER;
+		if ((found = find_in_server_list(get_server_name(i), port_num, nick)) != -1)
+		{
+			i = found;
+			if (is_server_connected(i))
+				new_server_flags &= ~WIN_TRANSFER;
+		}
 
 		arg = get_server_name(i);
 		port_num = server_list[i].port;
@@ -3571,7 +3593,7 @@ win_list_channels(Window *window)
 	ChannelList *tmp;
 	int	print_one = 0;
 
-	if (!window)
+	if (!window || window->server < 0 || window->server >= number_of_servers)
 		return;
 
 	for (tmp = server_list[window->server].chan_list; tmp; tmp = tmp->next)

@@ -95,10 +95,17 @@ parse_note(char *server, char *line)
  	time_t	the_time;
 
 	flags = next_arg(line, &date);	/* what to do with these flags */
+	if (flags == NULL)
+		return;
 	nick = next_arg(date, &date);
+	if (nick == NULL)
+		return;
 	name = next_arg(date, &date);
-	if ((message = index(date, '*')) != NULL)
-		*message = (char) 0;
+	if (name == NULL)
+		return;
+	if ((message = index(date, '*')) == NULL || message[1] == (char) 0)
+		return;
+	*message = (char) 0;
 	if (((ign1 = is_ignored(nick, IGNORE_NOTES)) == IGNORED) ||
 			((ign2 = is_ignored(name, IGNORE_NOTES)) == IGNORED))
 		return;
@@ -108,7 +115,9 @@ parse_note(char *server, char *line)
 		high = empty_string;
  	the_time = atol(date);
  	date = ctime(&the_time);
-	date[24] = (char) 0;
+ if (date == NULL)
+ 	return;
+ date[24] = (char) 0;
 	level = set_lastlog_msg_level(LOG_NOTES);
 	if (do_hook(NOTE_LIST, "%s %s %s %s %s %s", nick, name, flags, date,
 		server, message + 2))
@@ -470,7 +479,10 @@ got_initial_version(char *line)
 	}
 	else return;
 #else
- 	if ((sscanf(line, "*** Your host is %256s running version %255s",
+ /**************************** PATCHED (static analysis) *****/
+	/* server[] is 256 bytes: %256s would write 256 chars + NUL = 1 byte
+	 * past the end of the buffer.  Cap the field at 255. */
+ 	if ((sscanf(line, "*** Your host is %255s running version %255s",
  			server, version)) != 2) {
  		yell("This server has a non-standard connection message!");
  		strcpy(version, "2.9");

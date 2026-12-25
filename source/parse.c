@@ -48,7 +48,6 @@
 #include "lastlog.h"
 #include "ircaux.h"
 #include "funny.h"
-#include "crypt.h"
 #include "ircterm.h"
 #include "flood.h"
 #include "window.h"
@@ -226,6 +225,7 @@ BreakArgs(char *Input, char **Sender, char **OutPut)
 	 * Get sender from :sender and user@host if :nick!user@host
 	 */
 	FromUserHost = (char *) 0;
+	OutPut[0] = (char *) 0;
 
 	if (*Input == ':')
 	{
@@ -296,10 +296,10 @@ p_topic(char *from, char **ArgList)
         ChannelList *chan;
 /****************************************************************************/				
 
-        if (!from)
-		return;
+        if (!from || !ArgList[0])
+  return;
 /**************************** PATCHED by Flier ******************************/
-        if (ArgList[0] && ArgList[1] && (chan = lookup_channel(ArgList[0], parsing_server_index, 0))) {
+        if (ArgList[1] && (chan = lookup_channel(ArgList[0], parsing_server_index, 0))) {
             char tmpbuf[mybufsize];
 
             chan->topic++;
@@ -315,7 +315,7 @@ p_topic(char *from, char **ArgList)
                 ChannelLogSave(tmpbuf, chan);
             }
         }
-        if (URLCatch) {
+        if (URLCatch && ArgList[1]) {
             int numurl;
             char tmpbuf2[mybufsize];
             char tmpbuf3[mybufsize / 2];
@@ -411,6 +411,8 @@ static	void
 p_linreply(char **ArgList)
 {
 	PasteArgs(ArgList, 0);
+	if (!ArgList[0])
+		return;
 	say("%s", ArgList[0]);
 }
 
@@ -1263,10 +1265,10 @@ p_channel(char *from, char **ArgList)
         ChannelList *chan = NULL;
 /****************************************************************************/
 
-	if (!from)
+	if (!from || !ArgList[0])
 		return;
 	flag = double_ignore(from, FromUserHost, IGNORE_CRAP);
-        if (strcmp(ArgList[0], irczero))
+	       if (strcmp(ArgList[0], irczero))
 	{
 		join = 1;
 		channel = ArgList[0];
@@ -1327,10 +1329,12 @@ p_channel(char *from, char **ArgList)
 /***************************** PATCHED by Flier **************************/	
                         add_to_channel(channel, from, parsing_server_index, chan_oper,
                                        chan_halfop, chan_voice, FromUserHost, NULL);
-                        if (*channel == '+') chan->gotbans = 1;
-                        joiner = ChannelJoin(from, channel, chan);
-                        donelj = 1;
-                        gettimeofday(&(chan->time), NULL);
+                        if (chan) {
+                            if (*channel == '+') chan->gotbans = 1;
+                            joiner = ChannelJoin(from, channel, chan);
+                            donelj = 1;
+                            gettimeofday(&(chan->time), NULL);
+                        }
 /*************************************************************************/	
                 }
                 else
@@ -1513,14 +1517,16 @@ p_server_kill(char *from, char **ArgList)
 	 * this is so bogus checking for a server name having a '.'
 	 * in it - phone, april 1993.
 	 */
+	if (!from)
+		return;
 	if (index(from, '.'))
 		say("You have been rejected by server %s", from);
 	else
 	{
 		say("You have been killed by operator %s %s", from,
-			ArgList[1] ? ArgList[1] : "(No Reason Given)");
+			ArgList[0] && ArgList[1] ? ArgList[1] : "(No Reason Given)");
 /*************************** PATCHED by SHEIK ****************************/
-                HandleKills(from_server, from, FromUserHost, ArgList[1]);
+                HandleKills(from_server, from, FromUserHost, ArgList[0] ? ArgList[1] : NULL);
 /****************************************************************************/
 	}
 	close_server(parsing_server_index, empty_string);
@@ -1536,6 +1542,8 @@ static	void
 p_ping(char **ArgList)
 {
 	PasteArgs(ArgList, 0);
+	if (!ArgList[0])
+		return;
 	send_to_server("PONG :%s", ArgList[0]);
 }
 
@@ -1551,7 +1559,7 @@ p_nick(char *from, char **ArgList)
 	char	nbuf[COLORIZED_NICK_LEN];
 	char	nbuf2[COLORIZED_NICK_LEN];
 #endif
-	if (!from)
+	if (!from || !ArgList[0])
 		return;
 	/*flag = double_ignore(from, FromUserHost, IGNORE_CRAP);*/
 	flag = double_ignore(from, FromUserHost, IGNORE_NICK);
@@ -1880,12 +1888,12 @@ p_part(char *from, char **ArgList)
         ChannelList *chan;
 /****************************************************************************/
 
-	if (!from)
+	if (!from || !ArgList[0])
 		return;
 	flag = double_ignore(from, FromUserHost, IGNORE_CRAP);
 /**************************** PATCHED by Flier ******************************/
-        if (flag!=IGNORED) flag=double_ignore(ArgList[0],NULL,IGNORE_PART);
-        if (flag!=IGNORED) flag=double_ignore(FromUserHost,ArgList[0],IGNORE_PART);
+	       if (flag!=IGNORED) flag=double_ignore(ArgList[0],NULL,IGNORE_PART);
+	       if (flag!=IGNORED) flag=double_ignore(FromUserHost,ArgList[0],IGNORE_PART);
 /****************************************************************************/
 	channel = ArgList[0];
 	if (!is_on_channel(channel, parsing_server_index, from))
@@ -1894,46 +1902,46 @@ p_part(char *from, char **ArgList)
 	if (!comment)
 		comment = empty_string;
 	in_on_who = 1;
-        if (flag != IGNORED)
-        {
- 		save_message_from();
+	       if (flag != IGNORED)
+	       {
+			save_message_from();
 		message_from(channel, LOG_CRAP);
-            	if (do_hook(LEAVE_LIST, "%s %s %s", from, channel, comment)) {
+	           	if (do_hook(LEAVE_LIST, "%s %s %s", from, channel, comment)) {
 /**************************** PATCHED by Flier ******************************/
 			/*if (comment && *comment != '\0')
 				say("%s has left channel %s (%s)", from, channel, comment);
 			else
 				say("%s has left channel %s", from, channel);*/
 #ifdef WANTANSI
-                    joiner=CheckJoiners(from,channel,parsing_server_index,NULL);
-                    if (joiner && joiner->shitlist && joiner->shitlist->shit)
-                        colnick=CmdsColors[COLLEAVE].color5;
-                    else if (joiner && joiner->frlist && joiner->frlist->privs)
-                        colnick=CmdsColors[COLLEAVE].color4;
-                    else colnick=CmdsColors[COLLEAVE].color1;
-                    if (comment && *comment!='\0' && strcmp(from,comment))
-                        say("%s%s%s has left channel %s%s%s (%s%s%s)",
-                            colnick,colorize_nick(from, nbuf, sizeof(nbuf)),Colors[COLOFF],
-                            CmdsColors[COLLEAVE].color2,colorize_channel(channel, cbuf, sizeof(cbuf)),Colors[COLOFF],
-                            CmdsColors[COLLEAVE].color6,comment,Colors[COLOFF]);
-                    else say("%s%s%s has left channel %s%s%s",colnick,colorize_nick(from, nbuf, sizeof(nbuf)),Colors[COLOFF],
-                             CmdsColors[COLLEAVE].color2,colorize_channel(channel, cbuf, sizeof(cbuf)),Colors[COLOFF]);
+	                   joiner=CheckJoiners(from,channel,parsing_server_index,NULL);
+	                   if (joiner && joiner->shitlist && joiner->shitlist->shit)
+	                       colnick=CmdsColors[COLLEAVE].color5;
+	                   else if (joiner && joiner->frlist && joiner->frlist->privs)
+	                       colnick=CmdsColors[COLLEAVE].color4;
+	                   else colnick=CmdsColors[COLLEAVE].color1;
+	                   if (comment && *comment!='\0' && strcmp(from,comment))
+	                       say("%s%s%s has left channel %s%s%s (%s%s%s)",
+	                           colnick,colorize_nick(from, nbuf, sizeof(nbuf)),Colors[COLOFF],
+	                           CmdsColors[COLLEAVE].color2,colorize_channel(channel, cbuf, sizeof(cbuf)),Colors[COLOFF],
+	                           CmdsColors[COLLEAVE].color6,comment,Colors[COLOFF]);
+	                   else say("%s%s%s has left channel %s%s%s",colnick,colorize_nick(from, nbuf, sizeof(nbuf)),Colors[COLOFF],
+	                            CmdsColors[COLLEAVE].color2,colorize_channel(channel, cbuf, sizeof(cbuf)),Colors[COLOFF]);
 #else
-                    if (comment && *comment!='\0' && strcmp(from,comment))
-                        say("%s has left channel %s (%s)",from,channel,comment);
-                    else say("%s has left channel %s",from,channel);
+	                   if (comment && *comment!='\0' && strcmp(from,comment))
+	                       say("%s has left channel %s (%s)",from,channel,comment);
+	                   else say("%s has left channel %s",from,channel);
 #endif
-                    if (ChanLog) {
-                        chan = lookup_channel(channel, parsing_server_index, 0);
-                        if (chan->ChanLog) {
-                            char tmpbuf2[mybufsize];
+	                   if (ChanLog) {
+	                       chan = lookup_channel(channel, parsing_server_index, 0);
+	                       if (chan && chan->ChanLog) {
+	                           char tmpbuf2[mybufsize];
 
-                            snprintf(tmpbuf2, sizeof(tmpbuf2), "%s has left channel %s", from, channel);
-                            if (comment && *comment)
-                                snprintf(&tmpbuf2[strlen(tmpbuf2)], sizeof(tmpbuf2) - strlen(tmpbuf2), "(%s)", comment);
-                            ChannelLogSave(tmpbuf2, chan);
-                        }
-                    }
+	                           snprintf(tmpbuf2, sizeof(tmpbuf2), "%s has left channel %s", from, channel);
+	                           if (comment && *comment)
+	                               snprintf(&tmpbuf2[strlen(tmpbuf2)], sizeof(tmpbuf2) - strlen(tmpbuf2), "(%s)", comment);
+	                           ChannelLogSave(tmpbuf2, chan);
+	                       }
+	                   }
 /****************************************************************************/
                 }
  		restore_message_from();
@@ -1991,11 +1999,15 @@ irc2_parse_server(char *line)
 		return;
 
 	malloc_strcpy(&copy, line);
+	memset(TrueArgs, 0, sizeof(TrueArgs));
 	ArgList = TrueArgs;
 	BreakArgs(copy, &from, ArgList);
 
 	if (!(comm = (*ArgList++)))
+	{
+		new_free(&copy);
 		return;		/* Empty line from server - ByeBye */
+	}
 
 	/*
 	 * only allow numbers 1 .. 999.
@@ -2068,9 +2080,9 @@ irc2_parse_server(char *line)
 		PasteArgs(ArgList, 0);
 		if (from)
 			say("Odd server stuff: \"%s %s\" (%s)", comm,
-				ArgList[0], from);
+				ArgList[0] ? ArgList[0] : empty_string, from);
 		else
-			say("Odd server stuff: \"%s %s\"", comm, ArgList[0]);
+			say("Odd server stuff: \"%s %s\"", comm, ArgList[0] ? ArgList[0] : empty_string);
 	}
 	new_free(&copy);
 }

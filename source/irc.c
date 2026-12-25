@@ -859,13 +859,15 @@ process_hostname(void)
 static	char	*
 get_arg(char *arg, char *next, int *ac)
 {
-	(*ac)++;
 	if (*arg)
 		return (arg);
 	else
 	{
 		if (next)
+		{
+			(*ac)++;
 			return (next);
+		}
 		fprintf(stderr, "irc: missing parameter\n");
                 exit(1);
  		return (0); /* cleans up a warning */

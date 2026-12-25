@@ -72,7 +72,7 @@
 extern  int  CountAnsi _((char *, int));
 extern  int  vt100Decode _((int));
 extern  void FixColorAnsi _((char *));
-extern  void ConvertmIRC _((char *, char *));
+extern  void ConvertmIRC _((char *, char *, size_t));
 #endif
 extern  void StripAnsi _((char *, char *, int));
 /****************************************************************************/
@@ -671,22 +671,23 @@ display_text(char *ustr, size_t length)
                                     int ansi_count = 0;
                                     char *orig_str = str;
 
-                                    if (outptr >= OutBuf + sizeof(OutBuf)) {
-                                        /* flush a block */
-                                        fwrite(OutBuf, outptr-OutBuf, 1,
-                                               current_screen->fpout);
-                                        outptr = OutBuf;
-                                    }
                                     while (vt100Decode(*str)) {
+                                        if (ansi_count > 0) {
+                                            if (length == 0)
+                                                break;
+                                            length--;
+                                        }
+                                        if (outptr >= OutBuf + sizeof(OutBuf)) {
+                                            /* flush a block */
+                                            fwrite(OutBuf, outptr-OutBuf, 1,
+                                                   current_screen->fpout);
+                                            outptr = OutBuf;
+                                        }
                                         ansi_count++;
                                         *outptr++ = *str++;
-                                        length--;
-                                        len++;
                                     }
-                                    if (ansi_count) {
-                                        length++;
-                                        len--;
-                                    }
+                                    if (ansi_count)
+                                        len = ansi_count;
                                     str = orig_str;
                                 }
 #endif /* WANTANSI */
@@ -1527,7 +1528,7 @@ my_strcpy_ci(char *dest, char *c)
 static	char	**
 split_up_line(char *str)
 {
-	static	char	*output[MAXIMUM_SPLITS] =
+	static	char	*output[MAXIMUM_SPLITS + 1] =
 	{ 
 		NULL, NULL, NULL, NULL,
 		NULL, NULL, NULL, NULL,
@@ -1568,7 +1569,10 @@ split_up_line(char *str)
 #ifdef WANTANSI
         int     ansi_count;
 #endif /* WANTANSI */
-        int     word_break_col;
+/**** PATCHED (static analysis): word_break_col is only set on
+ * some paths; it is read unconditionally at the word-wrap check, so give
+ * it a defined initial value. */
+        int     word_break_col = 0;
 /****************************************************************************/
 		
 	size_t	len;
@@ -1847,31 +1851,36 @@ split_up_line(char *str)
 			
 			/* rebuild previous state */
 			oldpos = pos;
-			if (underline_state)
+			/* skip the rebuild if state codes and the copied
+			 * tail would not fit in lbuf */
+			if ((underline_state || invert_state || bold_state) &&
+			    (size_t) (pos + 3 + (oldpos - start)) < sizeof(lbuf) - 8)
 			{
-				lbuf[pos++] = UND_TOG;
-				nd_cnt++;
-			}
-			if (invert_state)
-			{
-				lbuf[pos++] = REV_TOG;
-				nd_cnt++;
-			}
-			if (bold_state)
-			{
-				lbuf[pos++] = BOLD_TOG;
-				nd_cnt++;
-			}
-			if (pos != oldpos)
+				if (underline_state)
+				{
+					lbuf[pos++] = UND_TOG;
+					nd_cnt++;
+				}
+				if (invert_state)
+				{
+					lbuf[pos++] = REV_TOG;
+					nd_cnt++;
+				}
+				if (bold_state)
+				{
+					lbuf[pos++] = BOLD_TOG;
+					nd_cnt++;
+				}
 				while(start < oldpos)
 					lbuf[pos++] = lbuf[start++];
+			}
 		}
 	}
 	mbdata_done(&mbdata);
 	
  	lbuf[pos++] = FULL_OFF;
 	lbuf[pos] = '\0';
-	if (lbuf[start])
+	if (lbuf[start] && line < MAXIMUM_SPLITS)
 	{
 		if (cont)
 		{
@@ -1960,9 +1969,9 @@ add_to_screen(char *incoming)
 {
 	int	flag;
 	Window	*tmp, *w = NULL;
-	char	buffer[BIG_BUFFER_SIZE + 1];
+	char	buffer[4 * BIG_BUFFER_SIZE + 1];	/* as large as the callers' buffer */
 /**************************** PATCHED by Flier ******************************/
-        char tmpbuf[BIG_BUFFER_SIZE + 1];
+        char tmpbuf[4 * BIG_BUFFER_SIZE + 1];
 #ifdef WANTANSI
         char tmpbuf1[2 * BIG_BUFFER_SIZE + 1];
 #endif
@@ -1974,7 +1983,7 @@ add_to_screen(char *incoming)
         }
 #ifdef WANTANSI
         else {
-            if (DisplaymIRC) ConvertmIRC(incoming, tmpbuf1);
+            if (DisplaymIRC) ConvertmIRC(incoming, tmpbuf1, sizeof(tmpbuf1));
             else strmcpy(tmpbuf1, incoming, sizeof(tmpbuf1));
             FixColorAnsi(tmpbuf1);
             strmcat(tmpbuf1, Colors[COLOFF], sizeof(tmpbuf1) - 1);
@@ -2672,7 +2681,7 @@ next_line_back(Window *window)
         size_t  len;
         char    *my_str = NULL;
 /****************************************************************************/
-	static	char	*ScreenLines[MAXIMUM_SPLITS] =
+	static	char	*ScreenLines[MAXIMUM_SPLITS + 1] =
 	{ 
 		NULL, NULL, NULL, NULL,
 		NULL, NULL, NULL, NULL,
@@ -2712,7 +2721,7 @@ next_line_back(Window *window)
                 new_free(&my_str);
 		/*for (row = 0; TheirLines[row]; row++)*/
                 /* don't walk past the array boundary - fix suggested by braneded */
-		for (row = 0; TheirLines[row] && row < MAXIMUM_SPLITS; row++)
+		for (row = 0; row < MAXIMUM_SPLITS && TheirLines[row]; row++)
 /****************************************************************************/
 		{
 			ScreenLines[row] = TheirLines[row];

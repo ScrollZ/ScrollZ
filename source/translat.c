@@ -162,7 +162,7 @@ digraph(char *command, char *args, char *subargs)
 			 * Add a digraph to the table.
 			 * I *know*.  This *is* a kludge.
 			 */
-			if ((i = strlen(dig_table_lo)) ==
+			if ((i = strlen(dig_table_lo)) >=
 					DIG_TABLE_SIZE - 1)
 				say("Sorry, digraph table full.");
 			else
@@ -171,6 +171,11 @@ digraph(char *command, char *args, char *subargs)
 				    (c2 = my_getarg(&args)) &&
 				    (c3 = my_getarg(&args)))
 				{
+					if (i >= DIG_TABLE_SIZE - 1)
+					{
+						say("Sorry, digraph table full.");
+						break;
+					}
 					/* Pass c1 to get_digraph() */
 					current_screen->digraph_first = c1;	    
 					if (get_digraph(c2) == 0)

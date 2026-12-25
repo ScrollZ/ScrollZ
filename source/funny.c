@@ -204,9 +204,13 @@ funny_list(char *from, char **ArgList)
 			strcpy(format, "%s\t%-5s  %s");
 /****************************************************************************/
 	}
+	if (!ArgList[0] || !ArgList[1])
+		return;
 	channel = ArgList[0];
 	user_cnt = ArgList[1];
 	line = PasteArgs(ArgList, 2);
+	if (!line)
+		line = empty_string;
 	if (funny_flags & FUNNY_TOPIC && !(line && *line))
 			return;
 	cnt = atoi(user_cnt);
@@ -293,6 +297,8 @@ funny_namreply(char *from, char **Args)
 	char	*line;
 	ChannelList	*tmp = (ChannelList *) 0;
 
+	if (!Args[0] || !Args[1] || !Args[2])
+		return;
 	PasteArgs(Args, 2);
 	type = Args[0];
 	channel = Args[1];
@@ -422,6 +428,8 @@ funny_mode(char *from, char **ArgList)
 		channel = ArgList[0];
 		mode = ArgList[1];
 		PasteArgs(ArgList, 1);
+		if (!mode)
+			mode = empty_string;
 	}
 	/* if (ignore_mode) */
 	if (channel && (tmp = lookup_channel(channel, parsing_server_index, CHAN_NOUNLINK)) && !((tmp->status & CHAN_NAMES) && (tmp->status & CHAN_MODE)))

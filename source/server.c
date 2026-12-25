@@ -417,7 +417,10 @@ do_server(fd_set *rd, fd_set *wd)
 			if (s && *s)
 			{
 				len = strlen(s);
- 				strncpy(lbuf, s, len);
+				if (len > BIG_BUFFER_SIZE)
+					len = BIG_BUFFER_SIZE;
+ 				memcpy(lbuf, s, len);
+				lbuf[len] = '\0';
 				bufptr += len;
 			}
 			else
@@ -447,6 +450,7 @@ do_server(fd_set *rd, fd_set *wd)
 				 * pending in the TLS layer.
 				 */
 				if (wsp->line_head >= wsp->nlines &&
+				    wsp->rxlen <= wsp->rxoff &&
 				    (!wsp->ssl_pending ||
 				     !wsp->ssl_pending(wsp->ssl_handle)))
 				{
@@ -484,7 +488,7 @@ do_server(fd_set *rd, fd_set *wd)
 				else
 #endif /* HAVE_SSL */
 /****************************************************************************/
-				junk = dgets(bufptr, BIG_BUFFER_SIZE, des, (char *) 0);
+				junk = dgets(bufptr, BIG_BUFFER_SIZE - len, des, (char *) 0);
 ws_read_done:
 			(void) dgets_timeout(old_timeout);
 			switch (junk)
@@ -1409,12 +1413,23 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	oper_command = 0;
 	write_des[0] = -1;
 	write_des[1] = -1;
+	/* PATCHED (static analysis): pre-initialise the second
+	 * pipe's fds so the failure cleanup below can never close junk. */
+	read_des[0] = -1;
+	read_des[1] = -1;
 	if (pipe(write_des) || pipe(read_des))
 	{
 		if (write_des[0] != -1)
 		{
 			new_close(write_des[0]);
 			new_close(write_des[1]);
+		}
+		/* PATCHED (static analysis): close the partially
+		 * created read pipe too (fd leak). */
+		if (read_des[0] != -1)
+		{
+			new_close(read_des[0]);
+			new_close(read_des[1]);
 		}
 		say("Couldn't start new process: %s", strerror(errno));
 		return (connect_to_server_direct(server_name, port, nick, group));
@@ -1423,6 +1438,12 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	{
 	case -1:
 		say("Couldn't start new process: %s\n", strerror(errno));
+		/* PATCHED (static analysis): don't leak the four
+		 * pipe fds when fork() fails. */
+		new_close(read_des[0]);
+		new_close(read_des[1]);
+		new_close(write_des[0]);
+		new_close(write_des[1]);
 		return (-1);
 	case 0:
 		(void) MY_SIGNAL(SIGINT, (sigfunc *)SIG_IGN, 0);
@@ -1449,7 +1470,13 @@ connect_to_server_process(char *server_name, int port, char *nick, char *group)
 	if ((c == 0) || ((c = atoi(buffer)) != 0))
 	{
 		if (c == -5)
+		{
+			/* PATCHED (static analysis): close the pipe fds
+			 * before handing over to the direct connector (fd leak). */
+			new_close(read_des[0]);
+			new_close(write_des[1]);
 			return (connect_to_server_direct(server_name, port, nick, group));
+		}
 		else
 		{
 			char *ptr;
@@ -1575,7 +1602,7 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                       FormatServerName(server_name), port);
                 TraceServerInfo(2, 1);
                 /* transfer auto-reply and tabkey lists */
-                if (CheckServer(c_server) && server_index >= 0) {
+                if (CheckServer(c_server) && server_index >= 0 && server_index != c_server) {
                     struct nicks *tmp;
                     struct nicks *tmpfree;
 
@@ -1607,6 +1634,8 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     }
                     server_list[server_index].arcur = server_list[c_server].arcur;
                     server_list[server_index].arlist = server_list[c_server].arlist;
+                    server_list[c_server].arcur = NULL;
+                    server_list[c_server].arlist = NULL;
                     for (tmp = server_list[server_index].nicklist; tmp;) {
                         tmpfree = tmp;
                         tmp = tmp->next;
@@ -1615,6 +1644,8 @@ connect_to_server(char *server_name, int port, char *nick, char *group, int c_se
                     }
                     server_list[server_index].nickcur = server_list[c_server].nickcur;
                     server_list[server_index].nicklist = server_list[c_server].nicklist;
+                    server_list[c_server].nickcur = NULL;
+                    server_list[c_server].nicklist = NULL;
                 }
 /****************************************************************************/
 /**** WebSocket (IRCv3 ws://) support ******************************
@@ -2080,9 +2111,9 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
         }
         if (!gnutls_x509_crt_check_hostname(cert, servername)) {
             char tmpbuf[mybufsize];
-            char cn[mybufsize];
-            size_t cnsize = sizeof(cn);
-            char *cnstr = "";
+            char dn[mybufsize];
+            size_t dnsize = sizeof(dn);
+            char *cnstr = NULL;
 
             /* report the SUBJECT DN (was: the issuer DN, which
              * is normally the CA and can never match the server name).
@@ -2106,8 +2137,6 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
                 cert_name_for_display(shown, sizeof(shown), cnstr, strlen(cnstr));
                 snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", shown);
             }
-            if (*cnstr)
-                snprintf(tmpbuf, sizeof(tmpbuf), "common name %s does not match", cnstr);
             else
                 strncpy(tmpbuf, "certificate name does not match", sizeof(tmpbuf));
 
@@ -2119,7 +2148,6 @@ int CheckCertValidityGnuTLS(char *servername, int certstatus, gnutls_session_t s
         gnutls_x509_crt_deinit(cert);
     }
 
-done:
     if (certstatus != 0)
         return(1);
 
@@ -3842,11 +3870,6 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	int	des;
 	size_t	len;
 	int	server = from_server;
-#ifdef HAVE_STDARG_H
-	va_list vlist;
-
-	va_start(vlist, format);
-#endif
 
 	if (in_send_to_server)
 		return;
@@ -3859,8 +3882,15 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 	{
 		server_list[server].sent = 1;
 #ifdef HAVE_STDARG_H
-		vsnprintf(buf, sizeof lbuf, format, vlist);
-		va_end(vlist);
+ /**** PATCHED (static analysis): confine va_start/va_end to
+	 * the block that needs them, so no exit path leaks the va_list. */
+		{
+			va_list vlist;
+
+			va_start(vlist, format);
+			vsnprintf(buf, sizeof lbuf, format, vlist);
+			va_end(vlist);
+		}
 #else
 
 		snprintf(buf, sizeof lbuf, format, arg1, arg2, arg3, arg4, arg5,
@@ -3876,8 +3906,8 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
                 else
                     Trace(SZ_TRACE_IO, "--> %d: AUTHENTICATE <hidden>", server);
 /****************************************************************************/
-		len++;
- 		strmcat(lbuf, "\n", IRCD_BUFFER_SIZE);
+		strmcat(lbuf, "\n", IRCD_BUFFER_SIZE);
+		len = strlen(lbuf);
 
 		if (do_hook(RAW_SEND_LIST, "%s", lbuf))
 		{
@@ -3900,6 +3930,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!gnutls_transport_get_ptr(server_list[server].session)) {
                                 say("SSL write error - ssl socket");
+				/* PATCHED: clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = gnutls_record_send(server_list[server].session,
@@ -3912,6 +3945,9 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 
                             if (!server_list[server].ssl_fd) {
                                 say("SSL write error - ssl socket = 0");
+				/* PATCHED: clear the guard flag so we
+				 * don't wedge all further server output. */
+			    in_send_to_server = 0;
                                 return;
                             }
                             err = SSL_write(server_list[server].ssl_fd, lbuf, len);
@@ -3949,11 +3985,24 @@ connect_to_unix(int port, char *path)
 	int	    sock;
 
 	sock = socket(AF_UNIX, SOCK_STREAM, 0);
+	/* PATCHED (static analysis): socket() can fail; using the
+	 * -1 return value in connect() is pointless, so bail out early. */
+	if (sock < 0)
+		return -1;
 
 	un.sun_family = AF_UNIX;
-	snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port);
+	/* PATCHED (static analysis): sun_path is sized from the
+	 * *formatted* name (truncated to 100 chars), so the sockaddr length
+	 * must match what snprintf() actually wrote -- strlen(path)+2 can
+	 * run past the end of un.sun_path for long paths. */
+	if (snprintf(un.sun_path, sizeof un.sun_path, "%-.100s/%-.6d", path, port)
+	    >= (int) sizeof(un.sun_path))
+	{
+		new_close(sock);
+		return -1;
+	}
 
- 	if (connect(sock, (struct sockaddr *)&un, (int)strlen(path)+2) == -1)
+ 	if (connect(sock, (struct sockaddr *)&un, (int) sizeof(un.sun_family) + strlen(un.sun_path) + 1) == -1)
 	{
 		new_close(sock);
 		return -1;
@@ -4006,13 +4055,9 @@ create_server_list(void)
 static	void
 add_to_server_buffer(int server, char *buf)
 {
+	/* buf already includes the previously saved partial line */
 	if (buf && *buf)
-	{
-		if (server_list[server].buffer)
-			malloc_strcat(&server_list[server].buffer, buf);
-		else
-			malloc_strcpy(&server_list[server].buffer, buf);
-	}
+		malloc_strcpy(&server_list[server].buffer, buf);
 }
 
 void

@@ -1516,6 +1516,8 @@ numbered_command(char *from, int comm, char **ArgList)
 		char buf[512];
 		char *p;
 
+		if (!ArgList[0] || !ArgList[1])
+			break;
 		if (do_hook(current_numeric, "%s %s", from, ArgList[0])) {
 			say("Monitor list full (limit %s)", ArgList[0]);
 			if (strchr(ArgList[1], ',')) {
@@ -1658,24 +1660,29 @@ numbered_command(char *from, int comm, char **ArgList)
 #ifdef OPER
                 case 211:
                         PasteArgs(ArgList,2);
-                        HandleStatsL(ArgList[0],ArgList[1],ArgList[2]);
+                        if (ArgList[0] && ArgList[1] && ArgList[2])
+                            HandleStatsL(ArgList[0],ArgList[1],ArgList[2]);
                         break;
                 case 213:
                 case 214:
                         PasteArgs(ArgList,2);
-                        HandleStatsC(ArgList[0],ArgList[1],ArgList[2]);
+                        if (ArgList[0] && ArgList[1] && ArgList[2])
+                            HandleStatsC(ArgList[0],ArgList[1],ArgList[2]);
                         break;
                 case 215:
                         PasteArgs(ArgList,2);
-                        HandleStatsI(ArgList[0],ArgList[1],ArgList[2]);
+                        if (ArgList[0] && ArgList[1] && ArgList[2])
+                            HandleStatsI(ArgList[0],ArgList[1],ArgList[2]);
                         break;
                 case 216:
                         PasteArgs(ArgList,2);
-                        HandleStatsK(ArgList[1],ArgList[2]);
+                        if (ArgList[1] && ArgList[2])
+                            HandleStatsK(ArgList[1],ArgList[2]);
                         break;
                 case 225:
                         PasteArgs(ArgList,2);
-                        HandleStatsD(ArgList[0],ArgList[1],ArgList[2]);
+                        if (ArgList[0] && ArgList[1] && ArgList[2])
+                            HandleStatsD(ArgList[0],ArgList[1],ArgList[2]);
                         break;
 #endif
                 case 329:
@@ -1958,7 +1965,7 @@ numbered_command(char *from, int comm, char **ArgList)
 #ifdef OPER
                         if (comm==205 && inSZTrace) {
                             if (inSZTrace==2) DoFilterTrace(ArgList[2]);
-                            else
+                            else if (ArgList[2])
                                 DoTraceKill(ArgList[2]);
                             break;
                         }

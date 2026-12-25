@@ -316,7 +316,8 @@ dgets(char *str, int len, int des, char *specials)
 					*ptr = '\0';
 					(void) strcpy(str, io_rec[des]->buffer);
 					io_rec[des]->write_pos = cnt-1;
-					bcopy(io_rec[des]->buffer, ptr, cnt);
+					io_rec[des]->read_pos = 0;
+					memmove(io_rec[des]->buffer, ptr+1, cnt-1);
 					dgets_errno = 0;
 					return 1;
 				}
@@ -455,7 +456,8 @@ int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
                     *ptr = '\0';
                     (void) strcpy(str, io_rec[des]->buffer);
                     io_rec[des]->write_pos = cnt-1;
-                    bcopy(io_rec[des]->buffer, ptr, cnt);
+                    io_rec[des]->read_pos = 0;
+                    memmove(io_rec[des]->buffer, ptr+1, cnt-1);
                     dgets_errno = 0;
                     return 1;
                 }

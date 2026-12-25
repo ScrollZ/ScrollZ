@@ -101,7 +101,7 @@ extern	int	parse_number _((char **));
 static	char	*next_unit _((char *, char *, int *, int));
 /**************************** PATCHED by Flier ******************************/
 /*static	long	randm _((long));*/
-extern int BuildColor _((char *, char *, int));
+extern int BuildColor _((char *, char *, size_t, int));
 /****************************************************************************/
 static	char	*lastop _((char *));
 static	char	*arg_number _((int, int, char *));
@@ -767,6 +767,13 @@ call_function(char *name, char *f_args, char *args, int *args_flag)
 		result = built_in_functions[builtnum].func(tmp);
 	else
 	{
+		if (function_stkptr >= (int) (sizeof(function_stack) / sizeof(function_stack[0])) - 1)
+		{
+			yell("Function nesting too deep in %s", name);
+			malloc_strcpy((char **) &result, empty_string);
+		}
+		else
+		{
 		sub_buffer = new_malloc(strlen(name)+strlen((char *) tmp)+2);
 		strcpy(sub_buffer, name);
 		strcat(sub_buffer, " ");
@@ -780,6 +787,7 @@ call_function(char *name, char *f_args, char *args, int *args_flag)
 		if (!result)
 			malloc_strcpy((char **) &result, empty_string);
 		function_stkptr--;
+		}
 	}
 	if (debug_copy)
 	{
@@ -788,6 +796,8 @@ call_function(char *name, char *f_args, char *args, int *args_flag)
 		new_free(&debug_copy);
 	}
 	new_free(&tmp);
+	if (!result)
+		malloc_strcpy((char **) &result, empty_string);
 	return (result);
 }
 
@@ -1468,7 +1478,7 @@ arg_number(int lower_lim, int upper_lim, char *str)
 	static	unsigned int	*arg_list_end_pos = (unsigned int *) 0;
 	static	int	arg_list_size;
 
-	if (eval_args)
+	if (eval_args || last_args == (char *) 0 || strcmp(last_args, str))
 	{
 		int	arg_list_limit;
 
@@ -2556,6 +2566,8 @@ function_left(u_char *input)
 		cvalue = atoi(count);
 	else
 		cvalue = 0;
+	if (cvalue < 0)
+		cvalue = 0;
 	if ((int) strlen((char *) input) > cvalue)
 		input[cvalue] = '\0';
 	malloc_strcpy((char **) &result, (char *) input);
@@ -2574,6 +2586,8 @@ function_right(u_char *input)
 	if (count)
 		cvalue = atoi(count);
 	else
+		cvalue = 0;
+	if (cvalue < 0)
 		cvalue = 0;
 	if ((len = (int) strlen((char *) input)) > cvalue)
 		input += len - cvalue;
@@ -2715,9 +2729,13 @@ function_stime(u_char *input)
 	u_char	*result = (u_char *) 0;
 	time_t	ltime;
 
+	char	*tstr;
+
 	ltime = atol((char *) input);
-	malloc_strcpy((char **) &result, ctime(&ltime));
-	result[strlen((char *) result) - 1] = (u_char) 0;
+	tstr = ctime(&ltime);
+	malloc_strcpy((char **) &result, tstr ? tstr : empty_string);
+	if (*result)
+		result[strlen((char *) result) - 1] = (u_char) 0;
 	return (result);
 }
 
@@ -2880,6 +2898,12 @@ function_strip(u_char *input)
 	char	*chars;
 	char	*cp, *dp;
 	size_t len = 0;
+
+ /**** PATCHED (static analysis): initialise `result` so the
+  * malloc_strcpy() below cannot read an uninitialised pointer when
+  * next_arg() fails or input is NULL. */
+	tmpbuf[0] = '\0';
+	result = tmpbuf;
 
 	if ((chars = next_arg((char *) input, (char **) &input)) && input)
 	{
@@ -3602,7 +3626,7 @@ function_strftime(u_char *input)
 		struct tm	*tm;
 
 		tm = localtime(&ltime);
-		if (strftime(result, 128, fmt, tm))
+		if (tm && strftime(result, 128, fmt, tm))
 		{
 			u_char	*s = (u_char *) 0;
 
@@ -3925,11 +3949,14 @@ u_char *function_checkshit(u_char *words)
 u_char *function_stripansi(u_char *words)
 {
     u_char *result=(char *) 0;
-    char locbuf[2*mybufsize];
+    char *locbuf;
 
     if (words && *words) {
+        /* output is never longer than input for modes 0 and 1 */
+        locbuf = (char *) new_malloc(strlen((char *) words) + 1);
         StripAnsi(words,locbuf,0);
         malloc_strcpy((char **) &result,locbuf);
+        new_free(&locbuf);
     }
     else malloc_strcpy((char **) &result,empty_string);
     return(result);
@@ -3938,11 +3965,13 @@ u_char *function_stripansi(u_char *words)
 u_char *function_stripcrap(u_char *words)
 {
     u_char *result = NULL;
-    char locbuf[2 * mybufsize];
+    char *locbuf;
 
     if (words && *words) {
+        locbuf = (char *) new_malloc(strlen((char *) words) + 1);
         StripAnsi(words, locbuf, 1);
         malloc_strcpy((char **) &result, locbuf);
+        new_free(&locbuf);
     }
     else malloc_strcpy((char **) &result, empty_string);
     return(result);
@@ -4093,7 +4122,7 @@ u_char *function_color(u_char *words)
             malloc_strcpy((char **) &result, Colors[COLOFF]);
             upper(tmp);
             *locbuf = '\0';
-            if (BuildColor(tmp, locbuf, 0)) malloc_strcat((char **) &result, locbuf);
+            if (BuildColor(tmp, locbuf, sizeof(locbuf), 0)) malloc_strcat((char **) &result, locbuf);
         }
     }
     else malloc_strcpy((char **) &result,empty_string);
@@ -4150,7 +4179,9 @@ u_char *function_strlen(u_char *input)
     char locbuf[2*mybufsize];
 
     if (input && *input) {
-        snprintf(locbuf,sizeof(locbuf),"%d",strlen(input));
+        /* PATCHED (static analysis): strlen() returns size_t,
+         * not int; %d was a varargs type mismatch. */
+        snprintf(locbuf,sizeof(locbuf),"%lu",(unsigned long) strlen(input));
         malloc_strcpy((char **) &result,locbuf);
     }
     else malloc_strcpy((char **) &result,"0");
@@ -4937,7 +4968,7 @@ u_char *function_regexpreplace(u_char *input)
                             i = atoi(tmp);
                             while (*tmp && isdigit(*tmp)) tmp++;
                             prevtmp = tmp;
-                            if (i >=0 && i <= REGREPL_COUNT) {
+                            if (i >= 0 && i < REGREPL_COUNT && pmatch[i].rm_so >= 0) {
                                 int l = pmatch[i].rm_eo - pmatch[i].rm_so;
 
                                 tmpstr = (char *) new_malloc(l + 2);
@@ -4955,8 +4986,8 @@ u_char *function_regexpreplace(u_char *input)
                         new_free(&tmpstr);
                     }
                 }
+                regfree(&regex);
             }
-            regfree(&regex);
         }
     }
 

@@ -447,6 +447,10 @@ help_pause_add_line(format, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9
 
 	char	buf[BIG_BUFFER_SIZE+1];
 
+	if (help_paused_lines < 0 ||
+	    help_paused_lines >= (int)(sizeof(help_paused_topic) / sizeof(*help_paused_topic)))
+		return;
+
 #ifdef HAVE_STDARG_H
 	va_start(vl, format);
 	vsnprintf(buf, sizeof buf, format, vl);
@@ -811,6 +815,7 @@ void
 help(char *command, char *args, char *subargs)
 {
 	char	*help_path;
+	int	i;
 
 	finished_help_paging = 0;
 	help_show_directory = 0;
@@ -844,7 +849,10 @@ help(char *command, char *args, char *subargs)
 	}
 	help_screen = current_screen;
 	help_window = (Window *) 0;
-        help_me(empty_string, (args && *args) ? args : "?");
+	for (i = 0; i < help_paused_lines; i++)
+		new_free(&help_paused_topic[i]);
+	help_paused_lines = 0;
+	       help_me(empty_string, (args && *args) ? args : "?");
 
 }
 

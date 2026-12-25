@@ -60,6 +60,22 @@ ScrollZ
       CR/LF or other control characters are rejected in /server,
       IRCSERVER and the command line
 
+    - the broken /encrypt command (SED/CAST encryption via external
+      program) and its set-variables; use /ENCRMSG (FiSH) or TLS
+      instead (see doc/ScrollZ.doc section 8.7)
+
+    ! assorted fixes from a static analysis sweep (gcc -fanalyzer
+      and cppcheck): buffer bounds, unchecked return values and
+      similar issues across the tree
+
+    ! memory-safety and robustness fixes from a security review of the
+      whole tree: bounds checks on remote-controlled input (server
+      numerics, CTCP/DCC, screen wrapping, colour/ANSI expansion,
+      completion, history, exec, queue and window commands), NULL and
+      stale-pointer dereferences, use-after-free after re-entrant
+      script commands, and unbounded resource use in /FE, /REPEAT and
+      the lastlog
+
     + IRCv3 SASL client authentication (SASL 3.1 and 3.2):
       negotiated via CAP LS 302 / CAP REQ / CAP END before registration;
       supports SCRAM-SHA-512, SCRAM-SHA-256, SCRAM-SHA-1, PLAIN (TLS only)

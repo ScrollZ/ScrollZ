@@ -450,11 +450,13 @@ add_channel(char *channel, int server, int connected, ChannelList *copy, char *k
 /* adds given nick to hash table */
 void add_nick_to_hash(ChannelList *chan, NickList *nick)
 {
-    int i=HashFunc(nick->nick);
+    int i;
     struct hashstr *hashnew;
     struct hashstr *tmphash;
 
+    if (!chan || !nick || !(nick->nick)) return;
     if (find_in_hash(chan,nick->nick)) return;
+    i=HashFunc(nick->nick);
     if ((hashnew=(struct hashstr *) new_malloc(sizeof(struct hashstr)))) {
         hashnew->next=(struct hashstr *) 0;
         hashnew->nick=nick;
@@ -1111,7 +1113,7 @@ decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList *
                                             snprintf(tmpbuf,sizeof(tmpbuf),"%s (%s) has been deopped on channel %s by %s",
                                                     ThisNick->nick, ThisNick->userhost,
                                                     chan->channel, from);
-                                            if (!isserver) {
+                                            if (!isserver && userhost) {
                                                 strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
                                                 strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
                                                 strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
@@ -1316,7 +1318,7 @@ decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList *
                                                     snprintf(tmpbuf, sizeof(tmpbuf), "%cBan%c on mask %s on channel %s by %s",
                                                             bold, bold, person,
                                                             chan->channel, from);
-                                                    if (!isserver) {
+                                                    if (!isserver && userhost) {
                                                         strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
                                                         strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
                                                         strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
@@ -1385,7 +1387,7 @@ decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList *
                                                                     "%cBan%c on mask %s on channel %s by %s",
                                                                     bold, bold, person,
                                                                     chan->channel, from);
-                                                            if (!isserver) {
+                                                            if (!isserver && userhost) {
                                                                 strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
                                                                 strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
                                                                 strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
@@ -1492,7 +1494,7 @@ decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList *
 #endif
                     say("%s", tmpbuf);
                     if (away_set || LogOn || (chan && chan->ChanLog)) {
-                        if (!isserver) {
+                        if (!isserver && userhost) {
                             strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
                             strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
                             strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
@@ -1521,7 +1523,7 @@ decifer_mode(char *mode_string, int modelen, u_long *mode, int *chop, NickList *
                     if (away_set || LogOn || (chan && chan->ChanLog)) {
                         snprintf(tmpbuf, sizeof(tmpbuf), "%cDeop flood%c detected on %s by %s",
                                 bold, bold, chan->channel, from);
-                        if (!isserver) {
+                        if (!isserver && userhost) {
                             strmcat(tmpbuf, " (", sizeof(tmpbuf) - 1);
                             strmcat(tmpbuf, userhost, sizeof(tmpbuf) - 1);
                             strmcat(tmpbuf, ")", sizeof(tmpbuf) - 1);
@@ -1745,18 +1747,22 @@ PurgeChannel(char *channel, int server)
 /* removes given nick's entry from hash table */
 void remove_nick_from_hash(ChannelList *chan, NickList *tmp)
 {
-    int i=HashFunc(tmp->nick);
+    int i;
     struct hashstr *tmphash;
     struct hashstr *prevhash=NULL;
 
+    /* PATCHED (static analysis): validate before dereferencing
+     * tmp/tmp->nick (HashFunc() used to run before the NULL check). */
     if (!chan || !tmp || !(tmp->nick)) return;
+    i = HashFunc(tmp->nick);
     for (tmphash=chan->nickshash[i];tmphash;) {
         if (tmphash->nick==tmp) break;
         prevhash=tmphash;
         tmphash=tmphash->next;
     }
+    if (!tmphash) return;
     if (prevhash) prevhash->next=tmphash->next;
-    else if (tmphash) chan->nickshash[i]=tmphash->next;
+    else chan->nickshash[i]=tmphash->next;
     new_free(&tmphash);
 }
 /****************************************************************************/

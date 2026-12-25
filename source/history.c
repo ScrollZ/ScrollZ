@@ -118,11 +118,13 @@ history_match(char *match)
  			fseek(hist_file, (long)file_pos, 0);
 		while (rfgets(buffer, BIG_BUFFER_SIZE, hist_file))
 		{
-			parse_history(buffer, &ptr);
+			if (parse_history(buffer, &ptr) < 0 || !ptr)
+				continue;
 			if (wild_match(match_str, ptr))
 			{
 				new_free(&match_str);
-				*(ptr + strlen(ptr) - 1) = '\0';
+				if (*ptr)
+					*(ptr + strlen(ptr) - 1) = '\0';
 				file_pos = ftell(hist_file);
 				last_dir = PREV;
 				return (ptr);
@@ -171,21 +173,27 @@ add_to_history_list(int cnt, char *stuff)
 	History *new;
 
 	if (get_int_var(HISTORY_VAR) == 0)
+	{
+		command_history_pos = (History *) 0;
 		return;
+	}
 	if ((hist_size == get_int_var(HISTORY_VAR)) && command_history_tail)
 	{
 		if (hist_size == 1)
 		{
 			malloc_strcpy(&command_history_tail->stuff, stuff);
+			command_history_pos = (History *) 0;
 			return;
 		}
 		new = command_history_tail;
 		command_history_tail = command_history_tail->prev;
 		command_history_tail->next = (History *) 0;
 /**************************** Patched by Flier ******************************/
-                /* fix possible crash in history search when history_tmp is freed */
-                if (history_tmp==new) history_tmp=(History *) 0;
+	               /* fix possible crash in history search when history_tmp is freed */
+	               if (history_tmp==new) history_tmp=(History *) 0;
 /****************************************************************************/
+		if (command_history_pos == new)
+			command_history_pos = (History *) 0;
 		new_free(&new->stuff);
 		new_free(&new);
 		if (command_history_tail == (History *) 0)
@@ -295,6 +303,8 @@ set_history_size(int size)
                         /* fix possible crash in history search when history_tmp is freed */
                         if (history_tmp==ptr) history_tmp=(History *) 0;
 /****************************************************************************/
+			if (command_history_pos == ptr)
+				command_history_pos = (History *) 0;
 			new_free(&(ptr->stuff));
 			new_free(&ptr);
 		}
@@ -316,10 +326,13 @@ parse_history(char *lbuf, char **ret)
 	char	*ptr;
 	int	entry;
 
- 	if ((ptr = index(lbuf, ':')) != NULL)
+ 	if (lbuf && (ptr = index(lbuf, ':')) != NULL)
 	{
  		entry = atoi(lbuf);
-		*ret = ptr + 2;
+		if (*(ptr + 1) == ' ')
+			*ret = ptr + 2;
+		else
+			*ret = ptr + 1;
 		return (entry);
 	}
 	*ret = (char *) 0;
@@ -385,8 +398,10 @@ get_from_history_file(int which)
 			return (char *) 0;
 	}
 	file_pos = ftell(hist_file);
-	buffer[strlen(buffer) - 1] = '\0';
-	parse_history(buffer, &ptr);
+	if (*buffer)
+		buffer[strlen(buffer) - 1] = '\0';
+	if (parse_history(buffer, &ptr) < 0)
+		return (char *) 0;
 	return (ptr);
 }
 
@@ -412,7 +427,7 @@ get_from_history_buffer(int which)
 			add_to_history(get_input());
 			command_history_pos = command_history_tail;
 		}
-		return (command_history_pos->stuff);
+		return (command_history_pos ? command_history_pos->stuff : (char *) 0);
 	}
 	else
 	{
@@ -428,7 +443,7 @@ get_from_history_buffer(int which)
 			add_to_history(get_input());
 			command_history_pos = command_history_head;
 		}
-		return (command_history_pos->stuff);
+		return (command_history_pos ? command_history_pos->stuff : (char *) 0);
 	}
 }
 
@@ -540,11 +555,15 @@ do_history(char *com, char *rest)
 	hist_num = atoi(com);
 	if (hist_file)
 	{
+		int entry;
+
 		fseek(hist_file, 0L, 0);
 		while (fgets(buffer, BIG_BUFFER_SIZE, hist_file))
-			if (parse_history(buffer, &ptr) == hist_num)
+		{
+			if ((entry = parse_history(buffer, &ptr)) >= 0 && ptr && entry == hist_num)
 			{
-				*(ptr + strlen(ptr) - 1) = '\0';
+				if (*ptr)
+					*(ptr + strlen(ptr) - 1) = '\0';
 				if (rest && *rest)
 				{
 					ret = (char *) new_malloc(strlen(ptr)
@@ -559,6 +578,7 @@ do_history(char *com, char *rest)
 				file_pos = ftell(hist_file);
 				return (ret);
 			}
+		}
 		say("No such history entry: %d", hist_num);
 		file_pos = 0;
 	}

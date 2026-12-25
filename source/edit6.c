@@ -87,7 +87,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -523,7 +522,10 @@ void Map(char *command, char *args, char *subargs)
 /* This stores map info to memory */
 void AddToMap(char *server, char *distance)
 {
-    int dist=atoi(distance);
+    int dist = distance ? atoi(distance) : 0;
+
+    if (dist < 0) dist = 0;
+    else if (dist > 50) dist = 50;
     struct mapstr *tmpmap;
     struct mapstr *insmap;
     struct mapstr *prevmap;
@@ -555,14 +557,13 @@ void AddToMap(char *server, char *distance)
 void PrintMap(void) {
     int  prevdist=0;
     char *ascii;
-    char tmpbuf1[mybufsize/2];
     char tmpbuf2[mybufsize/4];
     struct mapstr *tmpmap;
 
 #ifdef HAVE_ICONV_H
     if (get_int_var(HIGH_ASCII_VAR)) ascii="\342\224\224\342\224\200> ";
 #else
-    if (get_int_var(HIGH_ASCII_VAR)) ascii="юд> ";
+    if (get_int_var(HIGH_ASCII_VAR)) ascii="О©╫О©╫> ";
 #endif /* HAVE_ICONV_H */
     else ascii="`-> ";
     if (maplist) prevdist=maplist->distance;
@@ -573,17 +574,24 @@ void PrintMap(void) {
             snprintf(tmpbuf2,sizeof(tmpbuf2),"[%s%d%s]",
                     CmdsColors[COLLINKS].color3,tmpmap->distance,Colors[COLOFF]);
         else *tmpbuf2 = '\0';
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%%s%%%ds%%s%s%s%s %s",tmpmap->distance*4,
-                CmdsColors[COLLINKS].color1,tmpmap->server,Colors[COLOFF],tmpbuf2);
-        say(tmpbuf1,CmdsColors[COLLINKS].color4,
-            prevdist!=tmpmap->distance?ascii:empty_string,Colors[COLOFF]);
+        say("%s%*s%s%s%s%s %s",
+            CmdsColors[COLLINKS].color4,
+            tmpmap->distance * 4,
+            prevdist != tmpmap->distance ? ascii : empty_string,
+            Colors[COLOFF],
+            CmdsColors[COLLINKS].color1,
+            tmpmap->server ? tmpmap->server : empty_string,
+            Colors[COLOFF],
+            tmpbuf2);
 #else
         if (!tmpmap->distance || prevdist!=tmpmap->distance)
             snprintf(tmpbuf2,sizeof(tmpbuf2),"[%d]",tmpmap->distance);
         else *tmpbuf2='\0';
-        snprintf(tmpbuf1,sizeof(tmpbuf1),"%%%ds%%s %s",tmpmap->distance*3,tmpbuf2);
-        say(tmpbuf1,prevdist!=tmpmap->distance?ascii:empty_string,
-            tmpmap->server);
+        say("%*s%s %s",
+            tmpmap->distance * 3,
+            prevdist != tmpmap->distance ? ascii : empty_string,
+            tmpmap->server ? tmpmap->server : empty_string,
+            tmpbuf2);
 #endif
         prevdist=tmpmap->distance;
         new_free(&(tmpmap->server));
@@ -1411,8 +1419,21 @@ void PrintUsage(char *line)
 }
 
 #ifdef WANTANSI
-/* Converts mIRC colors to ANSI, by Ananda - fix by ddd */
-void ConvertmIRC(char *buffer, char *newbuf)
+/* Appends s at dptr if it fits before dend, returns new dptr */
+static char *ConvertmIRCAppend(char *dptr, char *dend, char *s)
+{
+    size_t slen = strlen(s);
+
+    if ((size_t) (dend - dptr) > slen) {
+        memcpy(dptr, s, slen);
+        dptr += slen;
+    }
+    return dptr;
+}
+
+/* Converts mIRC colors to ANSI, by Ananda - fix by ddd
+   newbuf must be at least size bytes, output is truncated to fit */
+void ConvertmIRC(char *buffer, char *newbuf, size_t size)
 {
     struct {
         char *fg, *bg;
@@ -1436,18 +1457,18 @@ void ConvertmIRC(char *buffer, char *newbuf)
     };
     register char *sptr=buffer;
     register char *dptr=newbuf;
+    char *dend=newbuf+size-1;
     register short code;
 
     *dptr='\0';
-    while (*sptr) {
+    while (*sptr && dptr<dend) {
         if (*sptr=='' && (isdigit(*(sptr+1)) || *(sptr+1)==',')) {
             sptr++;
             if (isdigit(*sptr)) {
                 code=(*sptr++)-'0';
                 if (isdigit(*sptr)) code=code*10+(*sptr++)-'0';
                 if (code>=0 && code<=15 && DisplaymIRC==1) {
-                    strcpy(dptr,codes[code].fg);
-                    while (*dptr) dptr++;
+                    dptr=ConvertmIRCAppend(dptr,dend,codes[code].fg);
                 }
             }
             if (*sptr==',') {
@@ -1456,16 +1477,14 @@ void ConvertmIRC(char *buffer, char *newbuf)
                     code=(*sptr++)-'0';
                     if (isdigit(*sptr)) code=code*10+(*sptr++)-'0';
                     if (code>=0 && code<=15 && DisplaymIRC==1) {
-                        strcpy(dptr,codes[code].bg);
-                        while (*dptr) dptr++;
+                        dptr=ConvertmIRCAppend(dptr,dend,codes[code].bg);
                     }
                 }
             }
         }
         else if (*sptr=='') {
             if (DisplaymIRC==1) {
-                strcpy(dptr,Colors[COLOFF]);
-                while (*dptr) dptr++;
+                dptr=ConvertmIRCAppend(dptr,dend,Colors[COLOFF]);
             }
             sptr++;
         }
@@ -1534,11 +1553,11 @@ void ColorUserHost(char *userhost, char *color, char *buffer, int parentheses)
     char *tmpstr;
     char tmpbuf[mybufsize/4+1];
 
-    if (!userhost) {
-        *buffer='\0';
+    if (!userhost || !buffer) {
+        if (buffer) *buffer='\0';
         return;
     }
-    strmcpy(tmpbuf,userhost,mybufsize/4);
+    strmcpy(tmpbuf,userhost,mybufsize/8);
     tmpstr=index(tmpbuf,'@');
     if (tmpstr) {
         *tmpstr='\0';
@@ -1548,13 +1567,13 @@ void ColorUserHost(char *userhost, char *color, char *buffer, int parentheses)
         *buffer='\0';
         return;
     }
-    if (parentheses) sprintf(buffer,"%s(%s%s%s%s%s@%s%s%s%s%s)%s",
+    if (parentheses) snprintf(buffer,mybufsize/4,"%s(%s%s%s%s%s@%s%s%s%s%s)%s",
                              CmdsColors[COLMISC].color2,Colors[COLOFF],
                              color,tmpbuf,Colors[COLOFF],
                              CmdsColors[COLMISC].color1,Colors[COLOFF],
                              color,tmpstr,Colors[COLOFF],
                              CmdsColors[COLMISC].color2,Colors[COLOFF]);
-    else sprintf(buffer,"%s%s%s%s@%s%s%s%s",
+    else snprintf(buffer,mybufsize/4,"%s%s%s%s@%s%s%s%s",
                  color,tmpbuf,Colors[COLOFF],
                  CmdsColors[COLMISC].color1,Colors[COLOFF],
                  color,tmpstr,Colors[COLOFF]);
@@ -1629,6 +1648,9 @@ void ScrollZInfo(char *command, char *args, char *subargs)
         say("Connected to the current server (%s): %dd %02dh %02dm",
                 get_server_name(from_server), timediff / 86400, (timediff / 3600) % 24, (timediff / 60) % 60);
     }
+#if defined(HAVE_SSL) || defined(HAVE_OPENSSL)
+    ScrollZInfoSSL(from_server);
+#endif
     say("Support channel: #ScrollZ on Efnet");
     say("Home page: http://www.scrollz.info/");
 }
@@ -2536,7 +2558,7 @@ void DoFilterTrace(char *stuff)
 {
     char *nick;
     char *host;
-    char *prevhost = stuff;
+    char *last = (char *) 0;
     char *tmpstr;
     char *pattern = ftpattern;
     char tmpbuf[mybufsize / 4];
@@ -2544,14 +2566,16 @@ void DoFilterTrace(char *stuff)
     char fwnbuf[mybufsize/4];
 #endif
 
+    if (!stuff || !ftpattern) return;
     nick = stuff;
-    while ((host = index(prevhost, '['))) prevhost = host + 1;
-    if (prevhost && !host) {
+    for (host = index(stuff, '['); host; host = index(host + 1, '['))
+        last = host;
+    if (last) {
         tottcount++;
-        host = prevhost - 1;
-        *host++ = '\0';
+        *last = '\0';
+        host = last + 1;
         if ((tmpstr = index(host, ']'))) *tmpstr = '\0';
-        else host = (char *) 0;
+        else return;
         snprintf(tmpbuf, sizeof(tmpbuf), "%s!%s", nick, host);
         if (*pattern == ':') pattern++;
         if (wild_match(pattern, tmpbuf)) {
@@ -3583,7 +3607,7 @@ void SendNotification(int type, char *str)
 {
 #ifdef HAVE_LIBNOTIFY
     NotifyNotification *n;
-    GError *gerror;
+    GError *gerror = (GError *) 0;
     char *summary = empty_string;
 
     if (NotificationLevel & type) {
@@ -3598,11 +3622,14 @@ void SendNotification(int type, char *str)
                 ;;
         }
         n = notify_notification_new(summary, str, NULL);
-        if (!notify_notification_show(n, NULL)) {
-            say("Notification error: %s", gerror->message);
-            g_clear_error(&gerror);
+        if (!n) return;
+        if (!notify_notification_show(n, &gerror)) {
+            if (gerror) {
+                say("Notification error: %s", gerror->message);
+                g_clear_error(&gerror);
+            }
         }
-        g_object_unref(G_OBJECT(n));        
+        g_object_unref(G_OBJECT(n));
     }
 #else
 #endif

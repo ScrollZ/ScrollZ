@@ -511,7 +511,7 @@ static char dccstatus(int flags)
 static void showdccsmcommand(int type)
 {
     int   fills;
-    int   count=1,i,j;
+    int   count=1,i,j,barlen;
     int   highascii=get_int_var(HIGH_ASCII_VAR);
     long  completed;
     char  *filename;
@@ -557,6 +557,8 @@ static void showdccsmcommand(int type)
                 else fills=completed*100/Client->filesize;
             }
             else fills=0;
+            if (fills>100) fills=100;
+            else if (fills<0) fills=0;
             if (completed && (Client->flags)&DCC_ACTIVE && timenow-Client->starttime>0) {
                 rate = (float)(completed - Client->resendoffset) / (float)(timenow - Client->starttime);
                 if (rate>0.0 && completed<=Client->filesize)
@@ -578,6 +580,7 @@ static void showdccsmcommand(int type)
                     if (LongStatus) {
                         strmcpy(tmpbuf1,"\026    ",sizeof(tmpbuf1));
                         for (i=1;i<7;i++) strmcat(tmpbuf1,"          ",sizeof(tmpbuf1) - 1);
+                        barlen=strlen(tmpbuf1);
                         snprintf(tmpbuf2,sizeof(tmpbuf2),"%3d%%  (%ld of %ld bytes)",fills,completed,
                                 (long) Client->filesize);
                         fills=(fills+1)*63/100;
@@ -592,11 +595,12 @@ static void showdccsmcommand(int type)
                         tmpbuf1[i]='\026';
                         i++;
                         if (i<16) i=16;
-                        while (tmpbuf2[j]) {
+                        while (tmpbuf2[j] && i+1<(int) sizeof(tmpbuf1)-1) {
                             tmpbuf1[i+1]=tmpbuf2[j];
                             i++;
                             j++;
                         }
+                        if (i+1>=barlen) tmpbuf1[i+1]='\0';
                     }
                     else {
 #define BARSIZE 10
@@ -604,8 +608,8 @@ static void showdccsmcommand(int type)
                         char *fillchar=highascii?"\342\226\223":" ";
                         char *emptychar=highascii?"\342\226\221":"_";
 #else
-                        char *fillchar=highascii?"²":" ";
-                        char *emptychar=highascii?"°":"_";
+                        char *fillchar=highascii?"ï¿½":" ";
+                        char *emptychar=highascii?"ï¿½":"_";
 #endif /* HAVE_ICONV_H */
 
                         snprintf(tmpbuf2,sizeof(tmpbuf2)," %3d%%",fills);
@@ -2719,12 +2723,14 @@ void CheckCdccTimers(void)
     time_t timenow;
     unsigned flags;
     DCC_list *Client;
+    DCC_list *nextclient;
     ChannelList *chan;
 
     timenow=time((time_t *) 0);
     if (timenow-LastIdleCheck>=60) {
         LastIdleCheck=timenow;
-        for (Client=ClientList;CdccIdle && Client;Client=Client->next) {
+        for (Client=ClientList;CdccIdle && Client;Client=nextclient) {
+            nextclient=Client->next;
             flags=Client->flags;
             if (!(flags&DCC_ACTIVE)) {
                 tmpstr=rindex(Client->description,'/');

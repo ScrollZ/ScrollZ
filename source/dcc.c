@@ -67,7 +67,6 @@
 #include "window.h"
 #include "output.h"
 #include "newio.h"
-#include "crypt.h"
 
 /**************************** PATCHED by Flier ******************************/
 /*static	void	dcc_chat _((char *));*/
@@ -409,6 +408,91 @@ static void OverWrite(char **fullname, DCC_list *Client)
         malloc_strcat(fullname,"_");
         malloc_strcat(&(Client->description),"_");
     }
+}
+
+/****************************************************************************
+ * Hardening: remote-supplied DCC filenames
+ * must never escape the Cdcc download directory.
+ */
+
+#define DCC_FILENAME_MAX 200
+
+/*
+ * dcc_sanitize_filename: keep only the final path component of a
+ * remote-supplied DCC filename ('/' or '\\' separators - the latter from
+ * Windows-style senders), reject empty, overlong, or control-character
+ * names, and guard leading dots (".", "..", hidden files) by replacing
+ * the first character with '_'.  Returns a new_malloc'd copy, or NULL
+ * if the name is unusable (with a printable reason in why).
+ */
+static char *
+dcc_sanitize_filename(const char *name, char *why, size_t whylen)
+{
+	const char *base;
+	const char *p;
+	size_t len;
+	char *out;
+
+	if (!name || !*name)
+	{
+		snprintf(why, whylen, "empty filename");
+		return NULL;
+	}
+	for (base = name, p = name; *p; p++)
+		if (*p == '/' || *p == '\\')
+			base = p + 1;
+	len = strlen(base);
+	if (!len)
+	{
+		snprintf(why, whylen, "empty filename");
+		return NULL;
+	}
+	if (len > DCC_FILENAME_MAX)
+	{
+		snprintf(why, whylen, "filename too long (max %d characters)", DCC_FILENAME_MAX);
+		return NULL;
+	}
+	for (p = base; *p; p++)
+		if ((unsigned char) *p < 0x20 || (unsigned char) *p == 0x7f)
+		{
+			snprintf(why, whylen, "filename contains control characters");
+			return NULL;
+		}
+	out = new_malloc(len + 2);
+	if ('.' == *base)
+	{
+		out[0] = '_';
+		memcpy(out + 1, base, len);
+		out[len + 1] = '\0';
+	}
+	else
+		memcpy(out, base, len + 1);
+	return out;
+}
+
+/*
+ * dcc_path_ok: final safety net - the fully constructed download path
+ * must stay inside CdccDlDir (or the current directory when no download
+ * directory is set): no extra path components, no tilde expansion.
+ */
+static int
+dcc_path_ok(const char *fullname)
+{
+	if (!fullname || !*fullname)
+		return 0;
+	if (CdccDlDir)
+	{
+		size_t dlen = strlen(CdccDlDir);
+
+		if (strncmp(fullname, CdccDlDir, dlen) != 0)
+			return 0;
+		fullname += dlen;
+		while ('/' == *fullname)
+			fullname++;
+	}
+	if ('~' == *fullname || strchr(fullname, '/'))
+		return 0;
+	return 1;
 }
 /****************************************************************************/
 
@@ -1565,6 +1649,12 @@ dcc_getfile(char *args)
         new_free(&fullname1);
         for (nospaces=fullname;nospaces && *nospaces;nospaces++)
             if (*nospaces==' ') *nospaces='_';
+        if (!dcc_path_ok(fullname))
+        {
+                say("DCC GET: invalid filename (%s) from %s - refused", Client->description, user);
+                new_free(&fullname);
+                return;
+        }
         OverWrite(&fullname,Client);
 /****************************************************************************/
 
@@ -1578,8 +1668,8 @@ dcc_getfile(char *args)
         }
 	Client->flags |= DCC_TWOCLIENTS;
 	Client->bytes_sent = Client->bytes_read = 0L;
-	if (!dcc_open(Client))
-		close(Client->file);
+	/* on failure dcc_open() has already erased (and freed) Client */
+	dcc_open(Client);
 }
 
 #ifdef BROKEN_MIRC_RESUME
@@ -1672,9 +1762,15 @@ dcc_getfile_resume_start(char *user, char *filename, char *port, char *offset)
 	if (!(Client = dcc_searchlist(filename, user, DCC_FILEREAD, 0, port)))
 		return;	/* fake */
 
+	/* only accept ACCEPT for a pending offer we sent a RESUME for */
+	if (!(Client->flags & DCC_OFFER) ||
+	    (Client->flags & (DCC_ACTIVE | DCC_WAIT)) || Client->file == -1)
+		return;
+
 	Client->flags |= DCC_TWOCLIENTS;
+	/* on failure dcc_open() has already erased (and freed) Client */
 	if (!dcc_open(Client))
-		close(Client->file);
+		return;
 
 	Client->bytes_read = atoi(offset);
 }
@@ -1743,6 +1839,12 @@ dcc_regetfile(char *args)
         }
         malloc_strcat(&fullname, fullname1);
         new_free(&fullname1);
+        if (!dcc_path_ok(fullname))
+        {
+                say("DCC REGET: invalid filename (%s) from %s - refused", Client->description, user);
+                new_free(&fullname);
+                return;
+        }
 /****************************************************************************/
 
         Client->file = open(fullname, O_BINARY | O_WRONLY | O_CREAT, 0644);
@@ -1775,8 +1877,7 @@ dcc_regetfile(char *args)
             /* send a packet to the sender with transfer resume instructions */
             send(Client->read, &transfer_orders, sizeof(transfer_orders), 0);
         }
-        else
-            close(Client->file);
+        /* on failure dcc_open() has already erased (and freed) Client */
 }
 /****************************************************************************/
 
@@ -1785,7 +1886,8 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 {
 	DCC_list	*Client;
 	int	CType;
-	char	*c;
+	char	*safename = (char *) 0;
+	char	whybuf[128];
 	u_long	TempLong;
 	unsigned	TempInt;
 	int	do_auto = 0;	/* used in dcc chat collisions */
@@ -1807,16 +1909,23 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 /****************************************************************************/
 
  	lastlog_level = set_lastlog_msg_level(LOG_DCC);
-	if (0 != (c = rindex(description, '/')))
-		description = c + 1;
-	if ('.' == *description)
-		*description = '_';
 	if (size && *size)
 		filesize = atoi(size);
 	else
 		filesize = 0;
 	malloc_strcpy(&cmd, type);
 	upper(cmd);
+/**************************** PATCHED by Flier ******************************/
+	/* Sanitize the remote-supplied filename before any use (offer
+	 * listing, RESUME stat checks, CheckAutoGet/auto-get) so that it
+	 * can never contain path components or traversal dots. */
+	if (!(safename = dcc_sanitize_filename(description, whybuf, sizeof(whybuf))))
+	{
+		say("DCC %s request from %s rejected: %s", type, user, whybuf);
+		goto out;
+	}
+	description = safename;
+/****************************************************************************/
 	if (!strcmp(cmd, "CHAT"))
 		CType = DCC_CHAT;
 #ifndef  DAEMON_UID
@@ -1890,8 +1999,31 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                 goto out;
 	}
 	Client->flags |= DCC_OFFER;
-	sscanf(address, "%lu", &TempLong);
-	Client->remote.s_addr = htonl(TempLong);
+	/* Resolve the offered DCC address (dotted-quad or hostname).
+	 * Formerly sscanf(address, "%lu", &TempLong) + htonl(), which
+	 * truncated a dotted-quad address to its first octet, so every
+	 * incoming DCC offer dialed a mangled address (0.0.0.<first
+	 * octet>) and transfers could never connect.  Found while
+	 * building the DCC path-traversal harness; the same
+	 * code exists in upstream ScrollZ. */
+	TempLong = 0;
+	if (address && *address)
+	{
+		if ((Client->remote.s_addr = inet_addr(address)) != (in_addr_t) -1)
+			TempLong = 1;
+		else
+		{
+			struct hostent *hp = gethostbyname(address);
+			if (hp && hp->h_addrtype == AF_INET &&
+			    hp->h_length == (int) sizeof(Client->remote.s_addr) &&
+			    hp->h_addr_list[0])
+			{
+				bcopy(hp->h_addr_list[0], (char *) &Client->remote.s_addr,
+				      sizeof(Client->remote.s_addr));
+				TempLong = 1;
+			}
+		}
+	}
 	sscanf(port, "%u", &TempInt);
 	Client->remport = TempInt;
 /**************************** PATCHED by Flier ******************************/
@@ -1922,6 +2054,9 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 	}
 	if ((u_long) 0 == TempLong || 0 == Client->remport)
 	{
+		if (0 == TempLong)
+			say("DCC %s (%s) request from %s rejected [unresolvable address]",
+			    type, description, user);
 		dcc_erase(Client);
                 goto out;
 	}
@@ -1965,8 +2100,14 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
                 if (DCCWarning) {
                     strmcpy(tmpbuf1,FromUserHost,sizeof(tmpbuf1));
                     fromhost=index(tmpbuf1,'@');
-                    fromhost++;
-                    hostent_fromhost=gethostbyname(fromhost);
+                    if (fromhost) {
+                        fromhost++;
+                        hostent_fromhost=gethostbyname(fromhost);
+                    }
+                    else {
+                        fromhost=empty_string;
+                        hostent_fromhost=NULL;
+                    }
                     if (!hostent_fromhost) {
 #ifdef WANTANSI
                         say("%sWarning%s, incoming DCC has an address that couldn't be figured out",
@@ -2089,6 +2230,7 @@ register_dcc_offer(char *user, char *type, char *description, char *address, cha
 out:
  	set_lastlog_msg_level(lastlog_level);
 	new_free(&cmd);
+	new_free(&safename);
 }
 
 static	void
@@ -2114,6 +2256,19 @@ process_incoming_chat(DCC_list *Client)
 		sra = sizeof(struct sockaddr_in);
 		Client->write = accept(Client->read, (struct sockaddr *)
 			&remaddr, &sra);
+/**************************** PATCHED (static analysis) *****/
+		/* Check accept(): on failure remaddr was never filled in and
+		 * Client->write is -1, so bail out before either is used. */
+		if (Client->write < 0)
+		{
+			new_close(Client->read);
+			Client->read = Client->write = -1;
+			Client->flags &= ~DCC_WAIT;
+			Client->flags |= DCC_DELETE;
+			say("DCC CHAT accept failed for %s: %s", Client->user, strerror(errno));
+			goto out;
+		}
+/****************************************************************************/
 #if defined(ESIX)
 		mark_socket(Client->write);
 #endif
@@ -2173,7 +2328,11 @@ process_incoming_chat(DCC_list *Client)
 		*tmpuser = '=';
  		strmcpy(tmpuser+1, Client->user, IRCD_BUFFER_SIZE-2);
 		s = do_ctcp(tmpuser, nickname, tmp);
- 		s[strlen(s) - 1] = '\0';	/* remove newline */
+ /**************************** PATCHED (static analysis) *****/
+		/* Check for NULL (and empty) before dereferencing s. */
+		if (s && *s)
+			s[strlen(s) - 1] = '\0';	/* remove newline */
+/****************************************************************************/
 		if (s && *s)
 		{
  			s[BIG_BUFFER_SIZE/2-1] = '\0';	/* XXX XXX: stop dcc long messages, stupid but "safe"? */
@@ -2231,6 +2390,17 @@ process_incoming_listen(DCC_list *Client)
 	sra = sizeof(struct sockaddr_in);
 	new_socket = accept(Client->read, (struct sockaddr *) &remaddr,
 			     &sra);
+/**************************** PATCHED (static analysis) *****/
+	/* Check accept(): on failure remaddr was never filled in. */
+	if (new_socket < 0)
+	{
+		say("DCC RAW accept failed for %s: %s", Client->user, strerror(errno));
+		new_close(Client->read);
+		Client->read = Client->write = -1;
+		Client->flags |= DCC_DELETE;
+		return;
+	}
+/****************************************************************************/
 	if (0 != (hp = gethostbyaddr((char *)&remaddr.sin_addr,
 	    sizeof(remaddr.sin_addr), remaddr.sin_family)))
 		Name = hp->h_name;
@@ -2307,7 +2477,8 @@ process_incoming_raw(DCC_list *Client)
 		len = strlen(tmp);
 		if (len > BIG_BUFFER_SIZE / 2)
 			len = BIG_BUFFER_SIZE / 2;
-		tmp[len - 1] = '\0';
+		if (len > 0)
+			tmp[len - 1] = '\0';
 		Client->bytes_read += len;
 		if (do_hook(DCC_RAW_LIST, "%s %s D %s",
 				Client->user, Client->description, tmp))
@@ -2411,6 +2582,11 @@ process_outgoing_file(DCC_list *Client)
         unsigned char packet[50];
         struct transfer_struct *received, orders;
 /****************************************************************************/
+ /**************************** PATCHED (static analysis) *****/
+	/* Zero `orders` so that, should the RESEND packet fail to arrive, we
+	 * never lseek() to a garbage offset. */
+	memset(&orders, 0, sizeof(orders));
+/****************************************************************************/
 
  	save_message_from();
  	message_from(Client->user, LOG_DCC);
@@ -2419,12 +2595,41 @@ process_outgoing_file(DCC_list *Client)
 		sra = sizeof(struct sockaddr_in);
 		Client->write = accept(Client->read,
 				(struct sockaddr *) &remaddr, &sra);
+/**************************** PATCHED (static analysis) *****/
+		/* Check accept(): on failure remaddr was never filled in and
+		 * recv() below would read from fd -1. */
+		if (Client->write < 0)
+		{
+			new_close(Client->read);
+			Client->read = Client->write = -1;
+			Client->flags &= ~DCC_WAIT;
+			Client->flags |= DCC_DELETE;
+			say("DCC SEND accept failed for %s: %s", Client->user, strerror(errno));
+			goto out;
+		}
+/****************************************************************************/
 #if defined(ESIX)
 		mark_socket(Client->write);
 #endif
 /**************************** Patched by Flier ******************************/
                 if ((Client->flags&DCC_TYPES)==DCC_RESENDOFFER) {
-                    recv(Client->write, packet, sizeof(struct transfer_struct), 0);
+                    fd_set rfds;
+                    struct timeval tv;
+                    int ready = 0;
+
+                    /* Don't block forever waiting for a peer that sends
+                     * nothing: wait at most a few seconds for the packet. */
+                    FD_ZERO(&rfds);
+                    FD_SET(Client->write, &rfds);
+                    tv.tv_sec = 5;
+                    tv.tv_usec = 0;
+                    if (Client->write < FD_SETSIZE)
+                        ready = select(Client->write + 1, &rfds, NULL, NULL, &tv);
+                    /* PATCHED (static analysis): only trust the
+                     * packet when recv() delivered a complete struct. */
+                    if (ready > 0 &&
+                        recv(Client->write, packet, sizeof(struct transfer_struct), 0)
+                        == (ssize_t) sizeof(struct transfer_struct)) {
                     received=(struct transfer_struct *) packet;
                     if (byteordertest()!=received->byteorder) {
                         /* the packet sender orders bytes differently than us,
@@ -2440,6 +2645,9 @@ process_outgoing_file(DCC_list *Client)
                     }
                     else memcpy(&orders,packet,sizeof(struct transfer_struct));
                     if (orders.packet_id != DCC_PACKETID)
+                        say("DCC REGET packet is invalid!");
+                    }
+                    else
                         say("DCC REGET packet is invalid!");
                 }
 /****************************************************************************/
@@ -2646,14 +2854,8 @@ dcc_message_transmit(char *user, char *text, int type, int flag)
 {
 	DCC_list	*Client;
 	char	tmp[BIG_BUFFER_SIZE+1];
-#ifndef LITE
- 	char	nickbuf[128];
-#endif
 	char	thing = '\0';
 	char	*host = (char *) 0;
-#ifndef LITE
- 	crypt_key	*key;
-#endif
  	char	*line;
 	int	lastlog_level;
 	int	list = 0;
@@ -2715,19 +2917,7 @@ dcc_message_transmit(char *user, char *text, int type, int flag)
             iscrypted=EncryptMessage(tmp,tmpbuf);
         }
 /****************************************************************************/
-	if (type == DCC_CHAT) {
-#ifndef LITE
-		nickbuf[0] = '=';
-		strmcpy(nickbuf+1, user, sizeof(nickbuf) - 2);
-
-		if ((key = is_crypted(nickbuf)) == 0 || (line = crypt_msg(tmp, key, 1)) == 0)
-			line = tmp;
-#else
-                line=tmp;
-#endif
-	}
-	else
-		line = tmp;
+	line = tmp;
 #ifdef HAVE_WRITEV
 	{
 		struct iovec iov[2];

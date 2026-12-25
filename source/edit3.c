@@ -37,7 +37,6 @@
  */
 
 #include "irc.h"
-#include "crypt.h"
 #include "vars.h"
 #include "ircaux.h"
 #include "window.h"
@@ -69,7 +68,7 @@
 
 #include <sys/stat.h> /* for umask() */
 
-void NextArg _((char *, char **, char *));
+void NextArg _((char *, char **, char *, size_t));
 void FingerNew _((WhoisStuff *, char *));
 int  CheckChannel _((char *, char *));
 int  readln _((FILE *, char *));
@@ -487,6 +486,17 @@ void NoChat(char *command, char *args, char *subargs)
     dcc_close(tmpbuf);
 }
 
+/* Checks that finger target contains only safe characters */
+static int SafeFingerTarget(const char *target)
+{
+    const char *p;
+
+    if (!*target || *target=='-') return(0);
+    for (p=target;*p;p++)
+        if (!isalnum((unsigned char) *p) && !strchr("._-~@:",*p)) return(0);
+    return(1);
+}
+
 /* Launches finger on nick if he/she is not on your joinlist */
 void FingerNew(WhoisStuff *wistuff, char *tmpnick)
 {
@@ -500,6 +510,10 @@ void FingerNew(WhoisStuff *wistuff, char *tmpnick)
     }
     if (*(wistuff->user)!='~') snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",wistuff->user,wistuff->host);
     else snprintf(tmpbuf1,sizeof(tmpbuf1),"%s@%s",&(wistuff->user[1]),wistuff->host);
+    if (!SafeFingerTarget(tmpbuf1)) {
+        say("Invalid characters in finger target");
+        return;
+    }
     snprintf(tmpbuf2,sizeof(tmpbuf2),"finger %s",tmpbuf1);
     execcmd(NULL,tmpbuf2,NULL);
     say("Launching finger on %s",tmpbuf1);
@@ -518,6 +532,10 @@ void Finger(char *command, char *args, char *subargs)
     if (*args) {
         tmpnick=new_next_arg(args,&args);
         if (strchr(tmpnick,'@')) {
+            if (!SafeFingerTarget(tmpnick)) {
+                say("Invalid characters in finger target");
+                return;
+            }
             snprintf(tmpbuf,sizeof(tmpbuf),"finger %s",tmpnick);
             execcmd(NULL,tmpbuf,NULL);
             say("Launching finger on %s",tmpnick);
@@ -527,6 +545,10 @@ void Finger(char *command, char *args, char *subargs)
             if (joiner && joiner->userhost) {
                 tmpstr=joiner->userhost;
                 if (*tmpstr=='~' || *tmpstr=='+') tmpstr++;
+                if (!SafeFingerTarget(tmpstr)) {
+                    say("Invalid characters in finger target");
+                    return;
+                }
                 snprintf(tmpbuf,sizeof(tmpbuf),"finger %s",tmpstr);
                 execcmd(NULL,tmpbuf,NULL);
                 say("Launching finger on %s",tmpstr);
@@ -1223,7 +1245,7 @@ void CodeIt(int file, char *tmp, int length)
 }
 
 /* Fixes filename */
-void FixName(char *newname)
+void FixName(char *newname, size_t newsize)
 {
     char c;
     char tmpbuf[mybufsize/4];
@@ -1238,8 +1260,7 @@ void FixName(char *newname)
         if (CdccDlDir) snprintf(tmpbuf,sizeof(tmpbuf),"%s/ca%c",CdccDlDir,c);
         else snprintf(tmpbuf,sizeof(tmpbuf),"ca%c",c);
     }
-    fclose(fp);
-    snprintf(newname,sizeof(newname),"ca%c",c);
+    snprintf(newname,newsize,"ca%c",c);
 }
 #endif
 
@@ -1293,16 +1314,17 @@ int readln(FILE *usfile, char *buffer)
 }
 
 /* Scans string and returns one argument */
-void NextArg(char *arg, char **pointer, char *retstr)
+void NextArg(char *arg, char **pointer, char *retstr, size_t retsize)
 {
     char *newstr;
+    char *end;
 
     while (isspace(*arg)) arg++;
     newstr=retstr;
+    end=retstr+retsize-1;
     while (*arg && !isspace(*arg)) {
-        *newstr=*arg;
+        if (newstr<end) *newstr++=*arg;
         arg++;
-        newstr++;
     }
     *newstr=0;
     *pointer=arg;
@@ -1326,7 +1348,7 @@ void OnOffSet(char **pointer, int *variable, int *loaderror, int lineno, char *c
 {
     char tmpbuf[mybufsize/4];
 
-    NextArg(*pointer,pointer,tmpbuf);
+    NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
     if (!my_stricmp(tmpbuf,"ON")) *variable=1;
     else if (!my_stricmp(tmpbuf,"OFF")) *variable=0;
     else if (!strcmp(command,"MIRCCOLORS") && !my_stricmp(tmpbuf,"STRIP")) *variable=2;
@@ -1354,7 +1376,7 @@ void NumberSet(char **pointer, int *variable, int *loaderror, int lineno, char *
     int number=0;
     char tmpbuf[mybufsize/4];
 
-    NextArg(*pointer,pointer,tmpbuf);
+    NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
     number=atoi(tmpbuf);
     if (*tmpbuf && is_number(tmpbuf)) *variable=number;
     else {
@@ -1370,7 +1392,7 @@ void DirSet(char **pointer, char **variable, int *loaderror, int lineno, char *m
     char tmpbuf[mybufsize/4];
 
     if (!message) message="must be DIR";
-    NextArg(*pointer,pointer,tmpbuf);
+    NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
     if (*tmpbuf) malloc_strcpy(variable,tmpbuf);
     else {
         snprintf(tmpbuf,sizeof(tmpbuf),"in %s",command);
@@ -1398,9 +1420,9 @@ void ChannelsSet(char **pointer, int *variable, char **strvar, int *loaderror, i
 {
     char tmpbuf[mybufsize/4];
 
-    NextArg(*pointer,pointer,tmpbuf);
+    NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
     if (!my_stricmp(tmpbuf,"ON")) {
-        NextArg(*pointer,pointer,tmpbuf);
+        NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
         if (*tmpbuf) {
             *variable=1;
             malloc_strcpy(strvar,tmpbuf);
@@ -1413,7 +1435,7 @@ void ChannelsSet(char **pointer, int *variable, char **strvar, int *loaderror, i
         }
     }
     else if (!strcmp(command,"ORIGNICK") && !my_stricmp(tmpbuf,"QUIET")) {
-        NextArg(*pointer,pointer,tmpbuf);
+        NextArg(*pointer,pointer,tmpbuf,sizeof(tmpbuf));
         if (*tmpbuf) {
             *variable=1;
             OrigNickQuiet=1;
@@ -1501,7 +1523,7 @@ void ScrollZLoad(void)
     while (readln(usfile,tmpbuf1)) {
         lineno++;
         pointer=tmpbuf1;
-        NextArg(pointer,&pointer,tmpbuf3);
+        NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
         if (!(*tmpbuf3)) continue;
         upper(tmpbuf3);
         if (!strcmp("ADDF",tmpbuf3)) {
@@ -1520,7 +1542,7 @@ void ScrollZLoad(void)
             friendnew->userhost=(char *) 0;
             friendnew->channels=(char *) 0;
             friendnew->passwd=(char *) 0;
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(friendnew->userhost),tmpbuf3);
             else {
                 new_free(&friendnew);
@@ -1528,7 +1550,7 @@ void ScrollZLoad(void)
                 loaderror=1;
                 continue;
             }
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!(*tmpbuf3)) {
                 new_free(&friendnew);
                 PrintError("missing ACCESS","in ADDF",lineno);
@@ -1541,7 +1563,7 @@ void ScrollZLoad(void)
                 if (number>0) friendnew->privs=number;
             }
             else friendnew->privs=CheckPrivs(tmpbuf3,NULL);
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(friendnew->channels),tmpbuf3);
             else {
                 new_free(&friendnew);
@@ -1549,7 +1571,7 @@ void ScrollZLoad(void)
                 loaderror=1;
                 continue;
             }
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(friendnew->passwd),tmpbuf3);
             friendnew->next=NULL;
             tmpfriend=frlist;
@@ -1577,7 +1599,7 @@ void ScrollZLoad(void)
             abknew->reason=(char *) 0;
             abknew->channels=(char *) 0;
             abknew->next=NULL;
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(abknew->userhost),tmpbuf3);
             else {
                 new_free(&abknew);
@@ -1585,7 +1607,7 @@ void ScrollZLoad(void)
                 loaderror=1;
                 continue;
             }
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!(*tmpbuf3)) {
                 new_free(&abknew);
                 PrintError("missing SHIT","in ADDBK",lineno);
@@ -1598,7 +1620,7 @@ void ScrollZLoad(void)
                 if (number>0) abknew->shit=number;
             }
             else abknew->shit=CheckShit(tmpbuf3,NULL);
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(abknew->channels),tmpbuf3);
             else {
                 new_free(&abknew);
@@ -1643,20 +1665,20 @@ void ScrollZLoad(void)
             wordnew->ban=0;
             wordnew->bantime=0;
             wordnew->next=NULL;
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3 && !my_stricmp(tmpbuf3,"-BAN")) {
                 wordnew->ban=1;
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             }
             if (*tmpbuf3 && !my_stricmp(tmpbuf3,"-TIME")) {
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                 if (*tmpbuf3) wordnew->bantime=atoi(tmpbuf3);
                 else {
                     PrintError("missing BANTIME","in ADDW",lineno);
                     loaderror=1;
                     continue;
                 }
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             }
             if (*tmpbuf3) malloc_strcpy(&(wordnew->channels),tmpbuf3);
             else {
@@ -1664,7 +1686,7 @@ void ScrollZLoad(void)
                 loaderror=1;
                 continue;
             }
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (*tmpbuf3) malloc_strcpy(&(wordnew->word),tmpbuf3);
             else {
                 PrintError("missing WORD","in ADDW",lineno);
@@ -1685,8 +1707,8 @@ void ScrollZLoad(void)
             char *ign=NULL;
             char *tmpstr;
 
-            NextArg(pointer,&pointer,tmpbuf2);
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf2,sizeof(tmpbuf2));
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!(*tmpbuf2)) {
                 PrintError("missing PATTERN","in IGN",lineno);
                 loaderror=1;
@@ -1723,8 +1745,8 @@ void ScrollZLoad(void)
                 }
                 continue;
             }
-            NextArg(pointer,&pointer,tmpbuf2);
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf2,sizeof(tmpbuf2));
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!(*tmpbuf2)) {
                 PrintError("missing USER","in ENCRKEY",lineno);
                 loaderror=1;
@@ -1766,19 +1788,19 @@ void ScrollZLoad(void)
         else if (!strcmp("EXTMES",tmpbuf3))
             OnOffSet(&pointer,&ExtMes,&loaderror,lineno,"EXTMES");
         else if (!strcmp("NHPROT",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             number=NHProt;
             if (!my_stricmp(tmpbuf3,"ON")) NHProt=1;
             else if (!my_stricmp(tmpbuf3,"OFF")) NHProt=0;
             else loaderror=2;
             if (loaderror!=2) {
                 if (NHProt) {
-                    NextArg(pointer,&pointer,tmpbuf2);
+                    NextArg(pointer,&pointer,tmpbuf2,sizeof(tmpbuf2));
                     if (*tmpbuf2) chanlist=tmpbuf2;
                     else loaderror=2;
                 }
                 if (loaderror!=2) {
-                    NextArg(pointer,&pointer,tmpbuf3);
+                    NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                     if (*tmpbuf3) {
                         if (!my_stricmp(tmpbuf3,"QUIET")) NHDisp=0;
                         else if (!my_stricmp(tmpbuf3,"MEDIUM")) NHDisp=1;
@@ -1795,7 +1817,7 @@ void ScrollZLoad(void)
             }
         }
         else if (!strcmp("BANTYPE",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"NORMAL")) defban='N';
             else if (!my_stricmp(tmpbuf3,"BETTER")) defban='B';
             else if (!my_stricmp(tmpbuf3,"ELITE")) defban='E';
@@ -1807,20 +1829,20 @@ void ScrollZLoad(void)
             }
         }
         else if (!strcmp("CDCC",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             upper(tmpbuf3);
             if (!strcmp("LIMIT",tmpbuf3)) {
                 int number=0;
                 char tmpbuf[mybufsize/4];
 
-                NextArg(pointer,&pointer,tmpbuf);
+                NextArg(pointer,&pointer,tmpbuf,sizeof(tmpbuf));
                 number=atoi(tmpbuf);
                 if (*tmpbuf && is_number(tmpbuf)) CdccLimit=number;
                 else {
                     PrintError("must be NUMBER","in CDCC LIMIT",lineno);
                     loaderror=1;
                 }
-                NextArg(pointer,&pointer,tmpbuf);
+                NextArg(pointer,&pointer,tmpbuf,sizeof(tmpbuf));
                 number=atoi(tmpbuf);
                 if (*tmpbuf && is_number(tmpbuf)) CdccQueueLimit=number;
             }
@@ -1892,11 +1914,11 @@ void ScrollZLoad(void)
         else if (!strcmp("AUTOREJOIN",tmpbuf3))
             ChannelsSet(&pointer,&AutoRejoin,&AutoRejoinChannels,&loaderror,lineno,"AUTOREJOIN",NULL);
         else if (!strcmp("AUTOJOININV",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if ((!my_stricmp(tmpbuf3,"ON")) || (!my_stricmp(tmpbuf3,"AUTO"))) {
                 if (!my_stricmp(tmpbuf3,"AUTO")) AutoJoinOnInv=2;
                 else AutoJoinOnInv=1;
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                 if (*tmpbuf3) malloc_strcpy(&AutoJoinChannels,tmpbuf3);
                 else {
                     PrintError("must be ON/AUTO CHANLIST","in AUTOJOININV",lineno);
@@ -1920,11 +1942,11 @@ void ScrollZLoad(void)
         else if (!strcmp("CHANLOG",tmpbuf3))
             ChannelsSet(&pointer,&ChanLog,&ChanLogChannels,&loaderror,lineno,"CHANLOG",NULL);
         else if (!strcmp("FLOODPROT",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"MAX")) {
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                 if (!is_number(tmpbuf3) || (FloodMessages=atoi(tmpbuf3))<0) loaderror=3;
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                 if (!is_number(tmpbuf3) || (FloodSeconds=atoi(tmpbuf3))<0) loaderror=3;
                 if (loaderror!=3) FloodProt=2;
                 else {
@@ -1942,7 +1964,7 @@ void ScrollZLoad(void)
         else if (!strcmp("SERVNOTICE",tmpbuf3))
             OnOffSet(&pointer,&ServerNotice,&loaderror,lineno,"SERVNOTICE");
         else if (!strcmp("CTCPCLOAKING",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"ON")) CTCPCloaking=1;
             else if (!my_stricmp(tmpbuf3,"HIDE")) CTCPCloaking=2;
             else if (!my_stricmp(tmpbuf3,"OFF")) CTCPCloaking=0;
@@ -1986,7 +2008,7 @@ void ScrollZLoad(void)
         else if (!strcmp("ORIGNICK",tmpbuf3))
             ChannelsSet(&pointer,&OrigNickChange,&OrigNick,&loaderror,lineno,"ORIGNICK","must be ON/QUIET NICK");
         else if (!strcmp("NOTIFYMODE",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"BRIEF")) NotifyMode=1;
             else if (!my_stricmp(tmpbuf3,"VERBOSE")) NotifyMode=2;
             else {
@@ -1995,7 +2017,7 @@ void ScrollZLoad(void)
             }
         }
         else if (!strcmp("URLCATCHER",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"QUIET")) URLCatch=3;
             else if (!my_stricmp(tmpbuf3,"AUTO")) URLCatch=2;
             else if (!my_stricmp(tmpbuf3,"ON")) URLCatch=1;
@@ -2008,7 +2030,7 @@ void ScrollZLoad(void)
         else if (!strcmp("EGO",tmpbuf3))
             OnOffSet(&pointer,&Ego,&loaderror,lineno,"EGO");
         else if (!strcmp("AUTOCOMPLETION",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"ON") || !my_stricmp(tmpbuf3,"AUTO")) {
                 if (!my_stricmp(tmpbuf3,"ON")) AutoNickCompl=1;
                 else AutoNickCompl=2;
@@ -2025,13 +2047,13 @@ void ScrollZLoad(void)
         }
 #ifdef EXTRAS
         else if (!strcmp("IDLEKICK",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"ON") || !my_stricmp(tmpbuf3,"AUTO")) {
                 int newset;
 
                 if (!my_stricmp(tmpbuf3,"ON")) newset=1;
                 else newset=2;
-                NextArg(pointer,&pointer,tmpbuf3);
+                NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
                 if (*tmpbuf3) {
                     IdleKick=newset;
                     malloc_strcpy(&IdleKickChannels,tmpbuf3);
@@ -2108,7 +2130,7 @@ void ScrollZLoad(void)
         else if (!strcmp("LOGON",tmpbuf3))
             OnOffSet(&pointer,&LogOn,&loaderror,lineno,"LOGON");
         else if (!strcmp("ARINWINDOW",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             if (!my_stricmp(tmpbuf3,"ON")) ARinWindow=1;
             else if (!my_stricmp(tmpbuf3,"USER")) ARinWindow=2;
             else if (!my_stricmp(tmpbuf3,"BOTH")) ARinWindow=3;
@@ -2136,7 +2158,7 @@ void ScrollZLoad(void)
         else if (!strcmp("MIRCCOLORS",tmpbuf3))
             OnOffSet(&pointer,&DisplaymIRC,&loaderror,lineno,"MIRCCOLORS");
         else if (!strcmp("COLOR",tmpbuf3)) {
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
             upper(tmpbuf3);
             if (!strcmp(tmpbuf3,"WARNING")) SetColors(COLWARNING,&pointer,&loaderror,lineno);
             else if (!strcmp(tmpbuf3,"JOIN")) SetColors(COLJOIN,&pointer,&loaderror,lineno);
@@ -2187,7 +2209,7 @@ void ScrollZLoad(void)
     if (filepath && (usfile=fopen(filepath,"r"))!=NULL) {
         while (readln(usfile,tmpbuf1)) {
             pointer=tmpbuf1;
-            NextArg(pointer,&pointer,tmpbuf3);
+            NextArg(pointer,&pointer,tmpbuf3,sizeof(tmpbuf3));
 #ifdef SCKICKS
             if (!my_stricmp("SKICK",tmpbuf3)) NumberOfScatterKicks++;
 #endif
@@ -2369,7 +2391,7 @@ void InitVars(void) {
     malloc_strcpy(&DefaultSignOff,"we need a default signoff message");
     malloc_strcpy(&DefaultSetAway,"mmm.. something better");
     malloc_strcpy(&DefaultSetBack,"are you there?");
-    malloc_strcpy(&ScrollZstr,"[1m[30m·[0m[37m·[1m[37m·[0m[37m");
+    malloc_strcpy(&ScrollZstr,"[1m[30mï¿½[0m[37mï¿½[1m[37mï¿½[0m[37m");
     malloc_strcpy(&DefaultK,"you == chump");
     malloc_strcpy(&DefaultBK,"you == bison");
     malloc_strcpy(&DefaultBKI,"you == bison");

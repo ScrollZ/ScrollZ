@@ -122,7 +122,6 @@ enum {
 	DCC_PORTS_VAR,
 /****************************************************************************/
 	DEBUG_VAR,
-	DECRYPT_PROGRAM_VAR,
 /**************************** PATCHED by Flier ******************************/
         DEFAULT_PROTOCOL_VAR,
 /****************************************************************************/
@@ -136,7 +135,6 @@ enum {
 	ENCRYPT_PAD_MSGS_VAR,
 	ENCRYPT_PAD_PUBLIC_VAR,
 /****************************************************************************/
-	ENCRYPT_PROGRAM_VAR,
 	EXEC_PROTECTION_VAR,
 	FLOOD_AFTER_VAR,
 	FLOOD_RATE_VAR,
@@ -210,7 +208,6 @@ enum {
 	NOVICE_VAR,
 	NO_ASK_NICKNAME_VAR,
 	NO_CTCP_FLOOD_VAR,
-	OLD_ENCRYPT_PROGRAM_VAR,
 	RATE_LIMIT_JOIN_VAR,
 	REALNAME_VAR,
 	SAME_WINDOW_ONLY_VAR,

@@ -388,9 +388,9 @@ notify_mark(char *nick, int flag, int doit)
 	if (from_server != primary_server && from_server != -1)
 		return;
 	/* if (!s || (!doit && 'O' == *s)) - this broke notify -gkm *//* old notify */
-	if (!doit && 'O' == *s)		/* old notify */
-		return;	
-	if ('N' == *s)			/* noisy notify */
+	if (!doit && s && 'O' == *s)	/* old notify */
+		return;
+	if (s && 'N' == *s)		/* noisy notify */
 		doit = 1;
 	if ((tmp = (NotifyList *) list_lookup((List **) &notify_list, nick,
 			!USE_WILDCARDS, !REMOVE_FROM_LIST)) != NULL)

@@ -278,9 +278,20 @@ input_do_replace_prompt(u_char *newprompt)
 	ScreenInputBufferData* bufdata = &current_screen->inputdata.buffer;
 	char* buf  = bufdata->buf;
 	unsigned oldlen = bufdata->minpos;
-	unsigned newlen = strlen(newprompt);
+	unsigned newlen;
 	unsigned max = sizeof(bufdata->buf);
-	unsigned saved_len = max - (oldlen > newlen ? oldlen : newlen);
+	unsigned saved_len;
+
+	if (!newprompt)
+		newprompt = (u_char *)"";
+
+	newlen = strlen((char *)newprompt);
+	if (newlen >= max)
+		newlen = max - 1;
+	if (oldlen >= max)
+		oldlen = max - 1;
+
+	saved_len = max - (oldlen > newlen ? oldlen : newlen);
 /*
 	fprintf(stderr, "oldlen=%u, newlen=%u, max=%u, saved_len=%u\n",
 		oldlen,newlen, max, saved_len);
@@ -294,10 +305,15 @@ input_do_replace_prompt(u_char *newprompt)
 	buf[max-1] = '\0'; /* prevent dragons */
 	
 	bufdata->minpos = newlen;
-	bufdata->pos	= bufdata->pos - oldlen + newlen;
+	if (bufdata->pos < oldlen)
+		bufdata->pos = newlen;
+	else
+		bufdata->pos = bufdata->pos - oldlen + newlen;
 	
 	if (bufdata->pos < newlen)
-		bufdata->pos = newlen;	
+		bufdata->pos = newlen;
+	if (bufdata->pos >= max)
+		bufdata->pos = max - 1;
 }
 
 static int
@@ -349,6 +365,12 @@ input_do_check_prompt(int update)
 			}
 			else
 				ptr = expand_alias((u_char *) 0, prompt, empty_string, &args_used, NULL);
+
+			if (!ptr)
+			{
+				ptr = empty_string;
+				free_it = 0;
+			}
 
 			len = strlen(ptr);
 			if (strncmp(ptr, current_screen->inputdata.buffer.buf, len) || !len)
@@ -939,16 +961,16 @@ set_input(char *str)
 #endif /* HAVE_ICONV_OPEN */
 	for (dest = 0; *str != '\0'; )
 	{
-/**************************** PATCHED by Flier ******************************/
-                if (*str == REV_TOG || *str == UND_TOG || *str == BOLD_TOG ||
-                    *str == ALL_OFF || *str == '\007') {
-                    converted_input[dest++] = *str++;
-                    continue;
-                }
-/****************************************************************************/
 		if (dest + 8 >= sizeof(converted_input))
 			break;
 
+/**************************** PATCHED by Flier ******************************/
+	               if (*str == REV_TOG || *str == UND_TOG || *str == BOLD_TOG ||
+	                   *str == ALL_OFF || *str == '\007') {
+	                   converted_input[dest++] = *str++;
+	                   continue;
+	               }
+/****************************************************************************/
 		decode_mb(str, converted_input+dest, &mbdata1);
 		dest += mbdata1.output_bytes;
 		str  += mbdata1.input_bytes;
@@ -1238,11 +1260,16 @@ set_input_prompt(char *prompt)
 #endif /* HAVE_ICONV_OPEN */
 		for (dest = 0; *prompt != '\0'; )
 		{
+			if (dest + 8 >= sizeof(converted_prompt))
+				break;
+
 			decode_mb(prompt, converted_prompt+dest, &mbdata1);
 			dest   += mbdata1.output_bytes;
 			prompt += mbdata1.input_bytes;
 		}
 		converted_prompt[dest] = '\0';
+
+		mbdata_done(&mbdata1);
 
 		if (input_prompt && !strcmp(converted_prompt, input_prompt))
 			return;
@@ -1265,7 +1292,9 @@ char
 input_pause(char *msg)
 {
 	char	*ptr = (char *) 0;
-	char	c;
+	/* PATCHED (static analysis): default the key so we never
+	 * return an uninitialised value if irc_io() doesn't set it. */
+	char	c = '\0';
 
 	if (dumb)
 	{

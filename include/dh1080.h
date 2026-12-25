@@ -7,7 +7,9 @@
  * $Id: dh1080.h,v 1.3 2009-12-21 14:14:17 f Exp $
  */
 
+#ifdef HAVE_GMP
 #include <gmp.h>
+#endif
 #include <stdlib.h>
 
 /* Input:  priv_key = buffer of 200 bytes

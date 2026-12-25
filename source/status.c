@@ -433,11 +433,12 @@ update_clock(char *buf, size_t len, int flag)
 		from_server = primary_server;
 		snprintf(CP(time_str), sizeof time_str, "%02d:%02d%s",
 		    time_val->tm_hour, time_val->tm_min, merid);
-		if (buf)
-		{
-			strncpy(buf, time_str, len - 1);
-			buf[len - 1] = '\0';
-		}
+		/* PATCHED (static analysis): snprintf instead of
+		 * strncpy(buf, time_str, len - 1) -- the old form over-read
+		 * time_str when len > sizeof(time_str) and wrapped to
+		 * SIZE_MAX when len == 0. */
+		if (buf && len)
+			snprintf(buf, len, "%s", time_str);
 		if (tmp_min != min || tmp_hour != hour)
 		{
 			hour = tmp_hour;
@@ -448,11 +449,9 @@ update_clock(char *buf, size_t len, int flag)
 		from_server = server;
 		flag = GET_TIME;
 	}
-	if (buf)
-	{
-		strncpy(buf, time_str, len - 1);
-		buf[len - 1] = '\0';
-	}
+	/* PATCHED: snprintf, see the GET_TIME block above */
+	if (buf && len)
+		snprintf(buf, len, "%s", time_str);
 	if (flag == GET_TIME)
 		return(buf ? buf : time_str);
 	else
@@ -1178,7 +1177,8 @@ make_status_one(Window *window, int k, int l)
 {
 	Screen  *old_current_screen;
 	u_char	lbuf[BIG_BUFFER_SIZE];
-	u_char	rbuf[BIG_BUFFER_SIZE];
+	/* my_strcpy_ci() can expand each input byte to up to 4 bytes */
+	u_char	rbuf[BIG_BUFFER_SIZE * 4 + 1];
 	u_char	*func_value[MAX_FUNCTIONS];
 	size_t	len;
 	int	i;
@@ -1268,6 +1268,9 @@ make_status_one(Window *window, int k, int l)
 				justifypadlen = 0;
 			rjustifypos = strlen(lbuf);
 		}
+		/* Keep room for the padding, ALL_OFF and the terminator */
+		if (justifypadlen > (int)(sizeof(lbuf) - 2 - strlen(CP(lbuf))))
+			justifypadlen = (int)(sizeof(lbuf) - 2 - strlen(CP(lbuf)));
 		if (justifypadlen > 0)
 		{
 			/* Move a part of the data out of way */
@@ -2144,7 +2147,9 @@ static char *status_channelcount(Window *window)
         for (tmp=chan->nicks;tmp;tmp=tmp->next)
             if (tmp->chanop) ops++;
             else nonops++;
-        for (tmpstr1=channelcount_format,tmpstr2=tmpbuf;*tmpstr1;tmpstr1++)
+        for (tmpstr1=channelcount_format,tmpstr2=tmpbuf;*tmpstr1;tmpstr1++) {
+            /* leave room for a number (max 11 chars) and the terminator */
+            if (tmpstr2-tmpbuf>=(int)sizeof(tmpbuf)-12) break;
             if (*tmpstr1=='%') {
                 tmpstr1++;
                 if (*tmpstr1=='%') tmpstr1++;
@@ -2154,13 +2159,13 @@ static char *status_channelcount(Window *window)
                 else tmpvar=-1;
                 if (tmpvar>=0) {
                     snprintf(locbuf,sizeof(locbuf),"%d",tmpvar);
-                    *tmpstr2='\0';
-                    strmcat(tmpstr2,locbuf,sizeof(tmpbuf) - 1);
+                    strcpy(tmpstr2,locbuf);
                     tmpstr2+=strlen(locbuf);
                 }
                 else *tmpstr2++=*tmpstr1;
             }
             else *tmpstr2++=*tmpstr1;
+        }
         *tmpstr2='\0';
         malloc_strcpy(&ptr,tmpbuf);
     }
@@ -2172,6 +2177,7 @@ static char *status_channeltopic(Window *window)
     char *ptr=(char *) 0;
     char *channel=window->current_channel;
     char topicbuf[mybufsize];
+    char inbuf[mybufsize];
     ChannelList	*chan;
 
     if (!channel || !chan_is_connected(channel,window->server) ||
@@ -2180,7 +2186,9 @@ static char *status_channeltopic(Window *window)
     else if ((chan=lookup_channel(channel,window->server,0))==NULL)
         malloc_strcpy(&ptr,empty_string);
     else {
-        StripAnsi(chan->topicstr?chan->topicstr:empty_string,topicbuf,3);
+        /* StripAnsi() output is never longer than its input in mode 3 */
+        strmcpy(inbuf,chan->topicstr?chan->topicstr:empty_string,sizeof(inbuf));
+        StripAnsi(inbuf,topicbuf,3);
         malloc_strcpy(&ptr,topicbuf);
     }
     return(ptr);
@@ -2209,6 +2217,8 @@ static char *status_uptime(Window *window)
     if (get_int_var(SHOW_STATUS_ALL_VAR) || current_screen->current_window == window) {
         timediff = time(NULL) - start_time;
         for (tmpstr1 = uptime_format, tmpstr2 = tmpbuf; tmpstr1 && *tmpstr1; tmpstr1++) {
+            /* leave room for a number (max 11 chars) and the terminator */
+            if (tmpstr2 - tmpbuf >= (int) sizeof(tmpbuf) - 12) break;
             if (*tmpstr1 == '%') {
                 tmpstr1++;
                 if (*tmpstr1 == '%') tmpstr1++;
@@ -2218,8 +2228,7 @@ static char *status_uptime(Window *window)
                 else tmpvar = -1;
                 if (tmpvar >= 0) {
                     snprintf(locbuf, sizeof(locbuf), "%02d", tmpvar);
-                    *tmpstr2 = '\0';
-                    strmcat(tmpstr2, locbuf, sizeof(tmpbuf) - 1);
+                    strcpy(tmpstr2, locbuf);
                     tmpstr2 += strlen(locbuf);
                 }
                 else *tmpstr2++ = *tmpstr1;
