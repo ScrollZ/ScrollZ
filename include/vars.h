@@ -214,7 +214,14 @@ enum {
 	RATE_LIMIT_JOIN_VAR,
 	REALNAME_VAR,
 	SAME_WINDOW_ONLY_VAR,
-/**************************** PATCHED by Flier ******************************/
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+	SASL_AUTHZID_VAR,
+	SASL_MECHANISM_VAR,
+	SASL_PASSWORD_VAR,
+	SASL_TIMEOUT_VAR,
+	SASL_USERNAME_VAR,
+/****************************************************************************/
+/**** PATCHED by Flier ******************************/
 	SAVE_ENCRYPTION_KEYS_VAR,
 /****************************************************************************/
 	SCREEN_OPTIONS_VAR,

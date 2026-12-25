@@ -64,6 +64,7 @@
 #include "myvars.h"
 #include "trace.h"
 #include "colorhash.h"
+#include "sasl.h"
 
 extern void OnWho _((char *, char *, char *, char *, char *));
 extern void PrintMessage _((char *, char *, char *, int, int));
@@ -1976,7 +1977,10 @@ irc2_parse_server(char *line)
 		*end-- = '\0';
 
 /**************************** Patched by Flier ******************************/
-        Trace(SZ_TRACE_IO, "<-- %d: %s", parsing_server_index, line);
+        if (strncmp(line, "AUTHENTICATE ", 13))
+            Trace(SZ_TRACE_IO, "<-- %d: %s", parsing_server_index, line);
+        else
+            Trace(SZ_TRACE_IO, "<-- %d: AUTHENTICATE <hidden>", parsing_server_index);
 /****************************************************************************/
 	if (*line == ':')
 	{
@@ -1997,7 +2001,23 @@ irc2_parse_server(char *line)
 	 * only allow numbers 1 .. 999.
 	 */
 	if ((numeric = atoi(comm)) > 0 && numeric < 1000)
+	{
+/**** PATCHED by Flier: SASL (RFC 4422) numerics 900-908, 421 for CAP ****/
+		if (((numeric >= 900 && numeric <= 908) || numeric == 421) &&
+		    sasl_handle_numeric(parsing_server_index, numeric, ArgList))
+		{
+			new_free(&copy);
+			return;
+		}
+		/****************************************************************************/
 		numbered_command(from, numeric, ArgList);
+	}
+/**** PATCHED by Flier: SASL (RFC 4422) CAP negotiation ****/
+	else if (strcmp(comm, "CAP") == 0)
+		sasl_handle_cap(parsing_server_index, ArgList);
+	else if (strcmp(comm, "AUTHENTICATE") == 0)
+		sasl_handle_authenticate(parsing_server_index, ArgList);
+/****************************************************************************/
 	else if (strcmp(comm, "NAMREPLY") == 0)
 		funny_namreply(from, ArgList);
 	else if (strcmp(comm, "WHOREPLY") == 0)

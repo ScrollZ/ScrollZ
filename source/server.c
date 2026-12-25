@@ -47,6 +47,7 @@ int	connect_to_unix _((int, char *));
 #endif /* HAVE_SYS_UN_H */
 
 #include "server.h"
+#include "sasl.h"
 #include "screen.h"
 #include "ircaux.h"
 #include "whois.h"
@@ -190,6 +191,9 @@ close_server(int server_index, char *message)
 /**************************** PATCHED by Flier ******************************/
  		server_list[i].umodeflags = 0;
  		server_list[i].umodeflags2 = 0;
+		/**** PATCHED by Flier: SASL cleanup on disconnect ****/
+		sasl_free(i);
+	/****************************************************************************/
                 if (server_list[i].ConnectTime) {
                     int timedays, timehours, timeminutes;
                     time_t timediff = time((time_t *) 0) - server_list[i].ConnectTime;
@@ -721,6 +725,11 @@ add_to_server_list(char *server, int port, char *password, char *nick, char *gro
 		server_list[from_server].ws_mode = 0;
 		server_list[from_server].enable_ws = 0;
 		server_list[from_server].ws = (WebSocket *) 0;
+		server_list[from_server].ws_path = (char *) 0;
+/****************************************************************************/
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+		server_list[from_server].sasl_state = SASL_OFF;
+		server_list[from_server].sasl = (struct SaslCtx *) 0;
 /****************************************************************************/
 		server_list[from_server].pid = -1;
 		server_list[from_server].version = DEFAULT_SERVER_VER;	/* default */
@@ -2121,7 +2130,10 @@ login_to_server(int server)
 static	void
 irc2_login_to_server(int server)
 {
-
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+	if (sasl_start(server))
+		return;
+/****************************************************************************/
 	if (server_list[server].password)
 		send_to_server("PASS %s", server_list[server].password);
 	send_to_server("NICK %s", server_list[server].nickname);
@@ -3199,7 +3211,11 @@ send_to_server(format, arg1, arg2, arg3, arg4, arg5,
 		if (len > (IRCD_BUFFER_SIZE - 2))
  			lbuf[IRCD_BUFFER_SIZE - 2] = (char) 0;
 /**************************** Patched by Flier ******************************/
-                Trace(SZ_TRACE_IO, "--> %d: %s", server, lbuf);
+/**** PATCHED by Flier: SASL, do not trace AUTHENTICATE payloads ****/
+                if (strncmp(lbuf, "AUTHENTICATE ", 13))
+                    Trace(SZ_TRACE_IO, "--> %d: %s", server, lbuf);
+                else
+                    Trace(SZ_TRACE_IO, "--> %d: AUTHENTICATE <hidden>", server);
 /****************************************************************************/
 		len++;
  		strmcat(lbuf, "\n", IRCD_BUFFER_SIZE);

@@ -1271,7 +1271,10 @@ TimerTimeout(struct timeval *tv)
             largest.tv_sec = PendingTimers->time;
             largest.tv_usec = PendingTimers->microseconds;
         }
-        if (do_clock && (sec_to_minute < current.tv_sec + largest.tv_sec)) {
+        /* only wake up for the clock if it ticks before the next timer
+           (this used to compare a duration with an absolute time, so
+           every timer was delayed until the next minute boundary) */
+        if (do_clock && (current.tv_sec + sec_to_minute < largest.tv_sec)) {
             largest.tv_sec = current.tv_sec + sec_to_minute;
             largest.tv_usec = 0;
         }

@@ -1,0 +1,13 @@
+! Copyright (c) 2026 Flier
+!
+! All rights reserved.  See the HELP SCROLLZ COPYRIGHT file for more
+! information.
+!
+Usage: SET SASL_AUTHZID <authzid>
+  Sets the optional authorization identity (authzid) for SASL
+  authentication.  When set, you authenticate using SASL_USERNAME and
+  SASL_PASSWORD (authentication identity) but request authorization to
+  act as the specified authzid account, if supported by the server.
+
+See also:
+  SET SASL_USERNAME, SET SASL_PASSWORD, SET SASL_MECHANISM

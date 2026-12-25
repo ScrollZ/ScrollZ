@@ -27,6 +27,12 @@ ScrollZ
       CR/LF or other control characters are rejected in /server,
       IRCSERVER and the command line
 
+    + IRCv3 SASL client authentication (SASL 3.1 and 3.2):
+      negotiated via CAP LS 302 / CAP REQ / CAP END before registration;
+      supports SCRAM-SHA-512, SCRAM-SHA-256, SCRAM-SHA-1, PLAIN (TLS only)
+      and EXTERNAL (TLS only); configured via SASL_MECHANISM,
+      SASL_USERNAME, SASL_PASSWORD, SASL_AUTHZID, and SASL_TIMEOUT (see
+      doc/ScrollZ.doc section 8.8 and HELP SET SASL_*)
 
     ! detection of non-blocking facility
     ! lots of off by one string concatenation calls

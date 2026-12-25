@@ -51,6 +51,9 @@
 #include "translat.h"
 #include "output.h"
 #include "server.h"
+/**** PATCHED by Flier: SASL (SASL_DEFAULT_TIMEOUT) ****/
+#include "sasl.h"
+/****************************************************************************/
 
 /**************************** PATCHED by Flier ******************************/
 #include "alias.h"
@@ -276,6 +279,13 @@ IrcVariable irc_variable[] =
 	{ "RATE_LIMIT_JOIN",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 	{ "REALNAME",			STR_TYPE_VAR,	0, 0, NULL, set_realname, 0, VF_NODAEMON },
 	{ "SAME_WINDOW_ONLY",		BOOL_TYPE_VAR,	DEFAULT_SAME_WINDOW_ONLY, NULL, NULL, NULL, 0, 0 },
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****/
+	{ "SASL_AUTHZID",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_MECHANISM",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_PASSWORD",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_TIMEOUT",		INT_TYPE_VAR,	SASL_DEFAULT_TIMEOUT, NULL, NULL, NULL, 0, 0 },
+	{ "SASL_USERNAME",		STR_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
+/****************************************************************************/
 /**************************** PATCHED by Flier ******************************/
         { "SAVE_ENCRYPTION_KEYS",		BOOL_TYPE_VAR,	0, NULL, NULL, NULL, 0, 0 },
 /****************************************************************************/
@@ -416,6 +426,9 @@ init_variables(void)
 	set_string_var(NOTIFY_LEVEL_VAR, DEFAULT_NOTIFY_LEVEL);
 	set_string_var(RATE_LIMIT_JOIN_VAR, DEFAULT_RATE_LIMIT_JOIN);
 	set_string_var(REALNAME_VAR, realname);
+/**** PATCHED by Flier: default SASL mechanism is PLAIN (RFC 4616) ****/
+	set_string_var(SASL_MECHANISM_VAR, "PLAIN");
+/****************************************************************************/
 	set_string_var(STAMP_FORMAT, DEFAULT_STAMP_FORMAT);
 	set_string_var(STATUS_FORMAT_VAR, DEFAULT_STATUS_FORMAT);
 	set_string_var(STATUS_FORMAT1_VAR, DEFAULT_STATUS_FORMAT1);
@@ -739,6 +752,12 @@ set_var_value(int var_index, char *value)
 			}
 			else
 			{
+/**** PATCHED by Flier: never display the SASL password ****/
+				if (var->string && !strcmp(var->name, "SASL_PASSWORD"))
+					say("Current value of %s is <HIDDEN>",
+						var->name);
+				else
+/****************************************************************************/
 				if (var->string)
 					say("Current value of %s is %s",
 						var->name, var->string);
@@ -753,6 +772,11 @@ set_var_value(int var_index, char *value)
 /**************************** PATCHED by Flier ******************************/
 		if (var->str_func)
 			(var->str_func) (var->string);
+/****************************************************************************/
+/**** PATCHED by Flier: never display the SASL password ****/
+		if (var->string && !strcmp(var->name, "SASL_PASSWORD"))
+			say("Value of %s set to <HIDDEN>", var->name);
+		else
 /****************************************************************************/
 		say("Value of %s set to %s", var->name, var->string ?
 			var->string : "<EMPTY>");
@@ -873,8 +897,12 @@ save_variables(FILE *fp, int do_all)
 			continue;
 		if (do_all || !(var->int_flags & VIF_GLOBAL))
 		{
-			if (strcmp(var->name, "DISPLAY") == 0 || strcmp(var->name, "CLIENT_INFORMATION") == 0)
+/**** PATCHED by Flier: never persist the SASL secret to the rc file ****/
+			if (strcmp(var->name, "DISPLAY") == 0 ||
+			    strcmp(var->name, "CLIENT_INFORMATION") == 0 ||
+			    strcmp(var->name, "SASL_PASSWORD") == 0)
 				continue;
+/****************************************************************************/
 			fprintf(fp, "SET ");
 			switch (var->type)
 			{

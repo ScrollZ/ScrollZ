@@ -50,6 +50,7 @@
   8.2.  How to connect via bouncer to multiple IRC networks
   8.3.  How to fix terminal size in screen
   8.4.  Connecting via WebSocket (IRCv3 ws:// / wss://)
+  8.8.  IRCv3 SASL client authentication
 
 
   1.  Introduction
@@ -800,3 +801,66 @@
     ircflush and wserv helper-process modes are not available for
     WebSocket servers.
 
+  8.8.  IRCv3 SASL client authentication
+
+  ScrollZ implements client-side IRCv3 SASL authentication (SASL 3.1
+  and 3.2 specifications, https://ircv3.net/specs/extensions/sasl-3.2)
+  built on top of IRCv3 capability negotiation (CAP LS 302, CAP REQ,
+  CAP END).  When configured, SASL authenticates your account before
+  registration finishes, allowing services to identify you before
+  joining channels or receiving cloaks.
+
+  Supported mechanisms:
+
+  - SCRAM-SHA-512, SCRAM-SHA-256, SCRAM-SHA-1 (RFC 5802 / RFC 7677):
+    Salted Challenge Response Authentication Mechanism using SHA-512,
+    SHA-256 or SHA-1 hashes and PBKDF2 key derivation.  The client
+    and server mutually prove knowledge of the password without
+    sending the password itself over the wire.  These mechanisms are
+    allowed on unencrypted connections (with a warning), though TLS
+    is still strongly recommended for full session security.
+
+  - PLAIN (RFC 4616):
+    Simple username and cleartext password authentication.  To protect
+    credentials, PLAIN is strictly restricted to encrypted TLS
+    connections (SSL or wss://); it is immediately refused on
+    plaintext connections so that passwords never touch the wire in
+    the clear.
+
+  - EXTERNAL (RFC 4422):
+    Authentication using TLS client certificates.  Requires an
+    encrypted TLS connection.
+
+  Configuration variables:
+
+  SET SASL_MECHANISM <mech1>[,<mech2>...]
+    Default: PLAIN.  A comma- or space-separated preference list of
+    mechanisms (for example: SCRAM-SHA-256,PLAIN).  The client negotiates
+    the first mechanism in the list that is both offered by the server
+    and permitted on the current connection transport.
+
+  SET SASL_USERNAME <username>
+    The account name to authenticate as.  If left unset or empty,
+    ScrollZ defaults to using your current IRC nickname.
+
+  SET SASL_PASSWORD <password>
+    The authentication password for PLAIN and SCRAM mechanisms.  For
+    security, the password value is masked as <HIDDEN> when displaying
+    variables and is never written out by the SAVE command.
+
+  SET SASL_AUTHZID <authzid>
+    Optional authorization identity.  When set, requests authorization
+    to act as the given identity while authenticating with SASL_USERNAME
+    credentials (if supported by network services).
+
+  SET SASL_TIMEOUT <seconds>
+    Default: 30 seconds (range 1-600).  Maximum time to wait for
+    capability negotiation and SASL challenges before timing out and
+    falling back to standard unauthenticated IRC registration.
+
+  Limitations:
+
+  - Channel binding (the -PLUS variants, such as SCRAM-SHA-256-PLUS)
+    is not supported; use standard mechanisms.
+  - SASLprep (RFC 4013 / RFC 7613) string preparation is not
+    implemented; credentials are sent as typed in UTF-8 unchanged.

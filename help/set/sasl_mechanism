@@ -1,0 +1,23 @@
+! Copyright (c) 2026 Flier
+!
+! All rights reserved.  See the HELP SCROLLZ COPYRIGHT file for more
+! information.
+!
+Usage: SET SASL_MECHANISM <mech1>[,<mech2>...]
+  Sets the comma- or space-separated list of SASL authentication
+  mechanisms in order of preference.  The first mechanism in the list
+  that is supported by the server and valid for the connection type
+  will be used.
+
+  Supported mechanisms:
+    SCRAM-SHA-512   Salted Challenge Response Authentication (SHA-512)
+    SCRAM-SHA-256   Salted Challenge Response Authentication (SHA-256)
+    SCRAM-SHA-1     Salted Challenge Response Authentication (SHA-1)
+    PLAIN           Simple username/password (requires TLS connection)
+    EXTERNAL        Client certificate authentication (requires TLS)
+
+  Default: PLAIN
+  Channel binding (-PLUS variants) is not supported.
+
+See also:
+  SET SASL_USERNAME, SET SASL_PASSWORD, SET SASL_AUTHZID, SET SASL_TIMEOUT

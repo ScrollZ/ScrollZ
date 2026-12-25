@@ -1,0 +1,14 @@
+! Copyright (c) 2026 Flier
+!
+! All rights reserved.  See the HELP SCROLLZ COPYRIGHT file for more
+! information.
+!
+Usage: SET SASL_TIMEOUT <seconds>
+  Sets the timeout in seconds for IRCv3 CAP and SASL negotiation before
+  giving up and continuing with normal registration.  Range: 1 to 600
+  seconds.
+
+  Default: 30 seconds
+
+See also:
+  SET SASL_MECHANISM, SET SASL_USERNAME, SET SASL_PASSWORD

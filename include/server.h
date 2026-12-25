@@ -46,6 +46,8 @@
 /****************************************************************************/
 /**** WebSocket (IRCv3 ws://) support ****/
 struct WebSocket;
+/**** PATCHED by Flier: SASL (RFC 4422) per-connection state ****/
+struct SaslCtx;
 /****************************************************************************/
 
 /*
@@ -144,6 +146,15 @@ typedef	struct
 	int	enable_ws;
 	struct WebSocket *ws;
 	char	*ws_path;	/* request path of the upgrade, NULL == "/" */
+/****************************************************************************/
+/**** PATCHED by Flier: SASL (RFC 4422) client authentication ****
+	 * sasl_state: one of the SASL_* states in sasl.h (SASL_OFF when the
+	 * connection is not doing SASL).
+	 * sasl: per-connection SASL context (mechanism scratch state); NULL
+	 * unless a SASL negotiation is in progress.  Freed by sasl_free().
+	 **************************************************************/
+	int				sasl_state;
+	struct SaslCtx			*sasl;
 /****************************************************************************/
 }	Server;
 

@@ -30,14 +30,14 @@ OBJECTS = alias.o blowfish.o cdcc.o celerity.o colorhash.o crypt.o ctcp.o dcc.o 
 	mail.o menu.o msgsplit.o names.o newio.o notice.o notify.o numbers.o operv.o\
 	output.o parse.o queue.o reg.o scandir.o screen.o server.o stack.o\
 	status.o term.o translat.o vars.o whois.o whowas.o window.o\
-	sha-1.o websocket.o \
+	sha-1.o websocket.o sasl.o saslcrypto.o \
 	dh1080.o fish.o sha-256.o trace.o @EXTRA_OBJECTS@
 
 SOURCES = alias.c blowfish.c cdcc.c celerity.c colorhash.c crypt.c ctcp.c dcc.c debug.c\
 	edit.c edit2.c edit3.c edit4.c edit5.c edit6.c exec.c files.c\
 	flood.c funny.c help.c history.c hold.c hook.c if.c ignore.c\
 	input.c irc.c ircaux.c ircsig.c keys.c lastlog.c list.c log.c\
-	sha-1.c websocket.c \
+	sha-1.c websocket.c sasl.c saslcrypto.c \
 	mail.c menu.c msgsplit.c names.c newio.c notice.c notify.c numbers.c operv.c\
 	output.c parse.c queue.c reg.c scandir.c screen.c server.c stack.c\
 	status.c term.c translat.c vars.c whois.c whowas.c window.c\
@@ -646,6 +646,10 @@ fish.o: fish.c ../include/irc.h ../include/defs.h ../include/celerity.h \
 sha-256.o: sha-256.c ../include/irc.h ../include/defs.h \
       ../include/celerity.h ../include/config.h ../include/irc_std.h \
       ../include/debug.h ../include/struct.h ../include/mystructs.h
+sasl.o: sasl.c ../include/irc.h ../include/defs.h ../include/sasl.h \
+      ../include/saslcrypto.h ../include/server.h ../include/vars.h
+saslcrypto.o: saslcrypto.c ../include/irc.h ../include/defs.h \
+      ../include/saslcrypto.h ../include/sha-1.h
 ircio.o: ircio.c ../include/defs.h ../include/celerity.h \
       ../include/irc_std.h ../include/newio.h ../include/myssl.h
 wserv.o: wserv.c ../include/defs.h ../include/celerity.h ../include/irc.h \
