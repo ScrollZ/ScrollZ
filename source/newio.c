@@ -396,6 +396,15 @@ int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
             }
 #endif
             if (!doselect) {
+#if defined(HAVE_SSL)
+                /* TLS 1.3 post-handshake records (session tickets) and
+                   interrupted reads return non-fatal codes, not EOF */
+                if (c < 0 && !gnutls_error_is_fatal(c)) {
+                    str[cnt] = (char) 0;
+                    dgets_errno = 0;
+                    return (-1);
+                }
+#endif
                 if (c <= 0) {
                     if (c == 0) dgets_errno = -1;
                     else dgets_errno = errno;
@@ -421,6 +430,14 @@ int SSL_dgets(char *str, int len, int des, SSL *ssl_fd)
 #elif defined(HAVE_OPENSSL)
                         c = SSL_read(ssl_fd, io_rec[des]->buffer + io_rec[des]->write_pos,
                                 IO_BUFFER_SIZE-io_rec[des]->write_pos);
+#endif
+#if defined(HAVE_SSL)
+                        if (c < 0 && !gnutls_error_is_fatal(c))
+                        {
+                            str[cnt] = (char) 0;
+                            dgets_errno = 0;
+                            return (-1);
+                        }
 #endif
                         if (c <= 0)
                         {
