@@ -1745,7 +1745,7 @@ do_ctcp(char *from, char *to, char *str)
 	}
 	if (in_ctcp_flag == 1)
 		in_ctcp_flag = 0;
-	if (CTCP_Reply_Buffer && *CTCP_Reply_Buffer)
+	if (*CTCP_Reply_Buffer)
 	{
 #ifdef PARANOID
 		/*
@@ -1945,15 +1945,15 @@ do_new_notice_ctcp(char *from, char *to, char **str, char *cmd)
                                                               atol(tmpstr)+1000000;
                                             timeofday.tv_sec--;
                                         }
-                                        snprintf(tmpbuf1,sizeof(tmpbuf1),"%06ld",timeofday.tv_usec);
+                                        snprintf(tmpbuf1,sizeof(tmpbuf1),"%06ld",(long) timeofday.tv_usec);
                                         tmpbuf1[3]='\0';
-                                        snprintf(buf,sizeof(buf),"%ld.%s",timeofday.tv_sec,tmpbuf1);
+                                        snprintf(buf,sizeof(buf),"%ld.%s",(long) timeofday.tv_sec,tmpbuf1);
                                         strmcat(buf," seconds",sizeof(buf) - 1);
 #ifdef CELE
                                         timenow=timeofday;
 #endif
                                     }
-                                    else snprintf(buf,sizeof(buf),"%ld second%s",timeofday.tv_sec,
+                                    else snprintf(buf,sizeof(buf),"%ld second%s",(long) timeofday.tv_sec,
                                                  (timeofday.tv_sec==1)?"":"s");
                                 }
                                 else strcpy(buf, "0 seconds");

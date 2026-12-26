@@ -2087,9 +2087,9 @@ static char *status_lag(Window *window)
 
     if (get_int_var(SHOW_STATUS_ALL_VAR) || current_screen->current_window==window) {
 #if defined(CELE)
-        snprintf(lagbuf,sizeof(lagbuf),"%06ld",LagTimer.tv_usec);
+        snprintf(lagbuf,sizeof(lagbuf),"%06ld",(long) LagTimer.tv_usec);
         lagbuf[3]='\0';
-        snprintf(locbuf,sizeof(locbuf),"%ld.%s",LagTimer.tv_sec,lagbuf);
+        snprintf(locbuf,sizeof(locbuf),"%ld.%s",(long) LagTimer.tv_sec,lagbuf);
 #else
         snprintf(locbuf,sizeof(locbuf),"%02d",LagTimer);
 #endif

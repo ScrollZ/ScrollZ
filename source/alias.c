@@ -4150,7 +4150,7 @@ u_char *function_strlen(u_char *input)
     char locbuf[2*mybufsize];
 
     if (input && *input) {
-        snprintf(locbuf,sizeof(locbuf),"%d",strlen(input));
+        snprintf(locbuf,sizeof(locbuf),"%lu",(unsigned long) strlen(input));
         malloc_strcpy((char **) &result,locbuf);
     }
     else malloc_strcpy((char **) &result,"0");
@@ -4196,7 +4196,7 @@ u_char *function_fsize(u_char *input)
         new_free(&filename);
         if (fexists==-1) malloc_strcpy((char **) &result,"-1");
         else {
-            snprintf(locbuf,sizeof(locbuf),"%ld",statbuf.st_size);
+            snprintf(locbuf,sizeof(locbuf),"%lld",(long long) statbuf.st_size);
             malloc_strcpy((char **) &result,locbuf);
         }
     }

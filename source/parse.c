@@ -1189,14 +1189,14 @@ p_pong(char *from, char **ArgList)
                         timenow.tv_sec--;
                     }
 #ifdef WANTANSI
-                    snprintf(tmpbuf,sizeof(tmpbuf),"%06ld",timenow.tv_usec);
+                    snprintf(tmpbuf,sizeof(tmpbuf),"%06ld",(long) timenow.tv_usec);
                     tmpbuf[3]='\0';
                     say("Server pong from %s%s%s received in %s%ld.%s%s seconds",
                         CmdsColors[COLCSCAN].color1,ArgList[0],Colors[COLOFF],
-                        CmdsColors[COLCSCAN].color2,timenow.tv_sec,tmpbuf,Colors[COLOFF]);
+                        CmdsColors[COLCSCAN].color2,(long) timenow.tv_sec,tmpbuf,Colors[COLOFF]);
 #else  /* WANTANSI */
                     say("Server pong from %s received in %ld.%s seconds",ArgList[0],
-                        timenow.tv_sec,tmpbuf);
+                        (long) timenow.tv_sec,tmpbuf);
 #endif /* WANTANSI */
                     new_free(&(spingtmp->servername));
                     new_free(&spingtmp);

@@ -434,7 +434,7 @@ a_hack:
 						{
 							clean_whois_queue();
 							window_check_servers();
-							if (!connected_to_server);
+							if (!connected_to_server)
 								say("Use /SERVER to connect to a server");
 							times = 0;
   						}

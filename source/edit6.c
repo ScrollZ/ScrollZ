@@ -3377,7 +3377,7 @@ int RateLimitJoin(int server_index)
     {
         malloc_strcpy(&buf, p);
         p = buf;
-        while (str = new_next_arg(p, &p)) {
+        while ((str = new_next_arg(p, &p))) {
             if (wild_match(str, verstr))
             {
                 new_free(&buf);

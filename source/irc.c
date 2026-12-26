@@ -1443,8 +1443,8 @@ irc_io(char *prompt, void (*func) _((u_int, char *)), int my_use_input, int loop
 			timeptr = &timer;
 		if ((hold_over = unhold_windows()) != 0)
 			timeptr = &right_away;
-		Debug((7, "irc_io: selecting with %ld:%ld timeout", timeptr->tv_sec,
-			timeptr->tv_usec));
+		Debug((7, "irc_io: selecting with %ld:%ld timeout", (long) timeptr->tv_sec,
+			(long) timeptr->tv_usec));
 /**************************** Patched by Flier ******************************/
                 if (!hold_over)
                     cursor_to_input();

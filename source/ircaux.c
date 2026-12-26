@@ -1122,7 +1122,7 @@ expand_twiddle(char *str)
 	}
 	else
  		strmcpy(lbuf, str, BIG_BUFFER_SIZE);
-	str = '\0';
+	str = NULL;
  	malloc_strcpy(&str, lbuf);
 	return (str);
 }

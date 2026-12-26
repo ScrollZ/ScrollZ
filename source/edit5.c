@@ -125,7 +125,7 @@ void URLSave3 _((char *, char *));
 int  GrabURL _((char *, char *, size_t, char *, char *, char *, int));
 void MasterPassword _((char *, char *));
 void MasterPasswordOld _((char *, char *));
-int InitColor _((char **, char **, int, int));
+void InitColor _((char **, char **, int, int));
 int BuildColorNew _((char *, char *, int));
 
 extern int  CheckChannel _((char *, char *));
@@ -2587,9 +2587,9 @@ void PrintSynch(ChannelList *chan)
         timenow.tv_usec = timenow.tv_usec-chan->time.tv_usec + 1000000;
         timenow.tv_sec--;
     }
-    snprintf(tmpbuf2,sizeof(tmpbuf2), "%06ld", timenow.tv_usec);
+    snprintf(tmpbuf2,sizeof(tmpbuf2), "%06ld", (long) timenow.tv_usec);
     tmpbuf2[3] = '\0';
-    snprintf(tmpbuf1,sizeof(tmpbuf1), "%ld.%s", timenow.tv_sec, tmpbuf2);
+    snprintf(tmpbuf1,sizeof(tmpbuf1), "%ld.%s", (long) timenow.tv_sec, tmpbuf2);
 #ifndef CELEHOOK
     if (do_hook(CHANNEL_SYNCH_LIST, "%s %s", chan->channel, tmpbuf1))
 #endif /* CELEHOOK */
@@ -3076,7 +3076,7 @@ void PingMe(char *command, char *args, char *subargs)
 
     gettimeofday(&timenow,NULL);
     send_ctcp(ctcp_type[CTCP_PRIVMSG],get_server_nickname(from_server),"PING","\%ld \%ld",
-              timenow.tv_sec,timenow.tv_usec);
+              (long) timenow.tv_sec,(long) timenow.tv_usec);
 }
 
 /* Notepad - in case you don't have pen & paper handy... */
@@ -4229,7 +4229,7 @@ int BuildColorNew(char *color, char *dest, int lineno)
 }
 
 /* Builds color strings for default theme */
-int InitColor(char **colorstr, char **colorseq, int colornum, int append)
+void InitColor(char **colorstr, char **colorseq, int colornum, int append)
 {
     char *colorname = ColorName(colornum);
 

@@ -4874,8 +4874,8 @@ show_timer(char *command)
 			time_left.tv_sec--;
 		}
 
-		snprintf(lbuf, sizeof(lbuf), "%ld.%06d",
-		    (long)time_left.tv_sec, (int)time_left.tv_usec);
+		snprintf(lbuf, sizeof(lbuf), "%ld.%06ld",
+		    (long)time_left.tv_sec, (long)time_left.tv_usec);
 		say("%-5d %-12s %s", tmp->ref, lbuf, tmp->command);
 	}
 }
