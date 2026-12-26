@@ -13,11 +13,23 @@ ScrollZ
     ! detection of non-blocking facility
     ! lots of off by one string concatenation calls
     ! compilation with modern compilers (previous commit missed bunch
-      of old style function definitions)
+      of old style function definitions and function pointers)
+    ! configure.in was updated for modern autotools
+    ! configure tests now run with modern compilers, one example:
+      this fixes broken detection of non-blocking implementation
+    ! build on macOS (patch by Christian S.J. Peron)
+    ! build (patch by Christian S.J. Peron)
+    ! buffer overflow when parsing server host (patch by Christian S.J. Peron)
+    ~ portability improvements (patch by Christian S.J. Peron)
+    ! NOFLOOD friends were still flood-checked (patch by Christian S.J. Peron)
+    ! change flag not being set for string variables that were changed,
+      this affects /SAVE (patch by Christian S.J. Peron)
+    ! do not drop TLS connections on non-fatal GnuTLS reads, fixes connections
+      to TLS v1.3 servers (patch by Christian S.J. Peron)
 
 ------------------------------------------------------------------------------
 
-ScrollZ v2.4, 21.11.2021
+ScrollZ v2.4, 21.11.2026
 
     ! some potential memory leaks (patch by TrN, thanks)
     ! crash with empty server list after disconnecting
