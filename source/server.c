@@ -877,7 +877,7 @@ parse_server_info(char **name, char **port, char **password, char **nick, char *
 			{
 				*(ptr++) = (char) 0;
 				if (strlen(ptr) == 0)
-					*password = '\0';
+					*password = (char *) 0;
 				else
 				{
 					*password = ptr;
