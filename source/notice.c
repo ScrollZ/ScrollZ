@@ -470,7 +470,7 @@ got_initial_version(char *line)
 	}
 	else return;
 #else
- 	if ((sscanf(line, "*** Your host is %256s running version %255s",
+ 	if ((sscanf(line, "*** Your host is %255s running version %255s",
  			server, version)) != 2) {
  		yell("This server has a non-standard connection message!");
  		strcpy(version, "2.9");
