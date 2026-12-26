@@ -802,7 +802,7 @@ p_privmsg(char *from, char **Args)
         if (FloodProt > 1 && flood_type == MSG_FLOOD) {
             snprintf(tmpbuf, sizeof(tmpbuf), "%s!%s", from, FromUserHost);
             tmpfriend = CheckUsers(tmpbuf, NULL);
-            if (!tmpfriend || (tmpfriend && !(tmpfriend->privs) & FLNOFLOOD)) {
+            if (!tmpfriend || (tmpfriend && !((tmpfriend->privs) & FLNOFLOOD))) {
                 if (timenow > LastMsgTime + FloodSeconds) {
                     LastMsgTime = timenow;
                     NumberMessages = 1;
